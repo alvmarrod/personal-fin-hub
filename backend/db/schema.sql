@@ -407,6 +407,24 @@ CREATE TABLE strategy_targets (
     UNIQUE (profile_id, effective_from, bucket)
 );
 
+CREATE TABLE retirement_scenarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id INTEGER NOT NULL REFERENCES profiles(id),
+    name TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('income_from_capital', 'capital_for_income', 'save_to_capital', 'save_to_income')),
+    current_age INTEGER,
+    retirement_age INTEGER NOT NULL,
+    life_expectancy INTEGER,
+    current_savings REAL,
+    capital_at_retirement REAL,
+    target_monthly_income REAL,
+    annual_return REAL NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (profile_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_retirement_scenarios_profile ON retirement_scenarios(profile_id);
+
 CREATE TABLE schema_migrations (
     version TEXT PRIMARY KEY,
     applied_at TEXT NOT NULL DEFAULT (datetime('now'))

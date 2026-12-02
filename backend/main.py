@@ -24,6 +24,7 @@ from routes import (
     portfolio_assets,
     prices,
     profiles,
+    retirement,
     schedules,
     stock_splits,
     strategy,
@@ -143,6 +144,7 @@ app.include_router(fiscal_periods.router, prefix="/api/v1", dependencies=[Depend
 app.include_router(market_assets.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(portfolio_assets.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(prices.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
+app.include_router(retirement.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(profiles.router, prefix="/api/v1")
 app.include_router(schedules.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(stock_splits.router, prefix="/api/v1", dependencies=[Depends(require_profile)])

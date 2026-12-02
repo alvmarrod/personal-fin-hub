@@ -23,6 +23,7 @@ The backend is Python/FastAPI. The frontend is Svelte. Data lives in a denormali
 - **Market sync** — one-click refresh of prices and FX rates via the external Market API.
 - **History tracking** — stores the price and FX points required to keep historical views accurate.
 - **Analytics dashboard** — portfolio value over time, asset allocation, cash flow, income breakdown, realized and unrealized P&L, asset-class and currency exposure, and segment labels via embedded Chart.js.
+- **Retirement simulation** — four what-if modes in today's money: monthly income from a capital, the capital needed for an income, and the monthly saving needed to reach either goal. Optional named scenarios.
 - **Precision** — floating-point calculations, display-rounded and anchored by balance snapshots (see [Numerical precision](#numerical-precision)).
 
 ## Numerical precision

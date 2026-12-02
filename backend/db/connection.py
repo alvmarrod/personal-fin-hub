@@ -28,6 +28,7 @@ PROFILE_TABLES = [
     "debt_rates",
     "debt_payments",
     "debt_plan_entries",
+    "retirement_scenarios",
 ]
 
 PROFILES_DDL = """

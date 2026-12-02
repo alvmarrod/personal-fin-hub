@@ -14,6 +14,7 @@
 - [ ] **CSV import** — Bulk-import transactions from bank/broker statements. Per-entity column mapping, duplicate detection, preview before commit.
 - [x] **Investment strategy** — Effective-dated target allocation over five policy buckets, with a timeline editor and current drift on `/strategy`. The dashboard has a Target vs Actual bubble card. See [doc/plans/investment_strategy.md](doc/plans/investment_strategy.md) and [views/strategy.md](doc/subsystems/views/strategy.md).
 - [x] **Debt tracking** — Payable and receivable debts with effective-dated rates, selectable day count, installment modes and rate resets, payments split into principal / interest / fees / insurance / other, an optional imported amortisation plan, and early settlement. New Tracking sidebar section with Income. See [doc/plans/debt.md](doc/plans/debt.md).
+- [x] **Retirement simulation** — Four what-if modes in today's money: income from a capital, capital for an income, and the monthly saving needed to reach either goal. Balance-over-age chart and optional named scenarios. See [doc/plans/retirement.md](doc/plans/retirement.md).
 
 ## 🔧 Operations
 

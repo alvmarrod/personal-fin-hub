@@ -333,3 +333,80 @@ All debt tasks are done.
 - `views/debt.md`, `dashboard.md`, `UI.md`, `api_endpoints.md`, `database.md`,
   UC-58 status, roadmap check, changelogs.
 - Full backend and frontend suites.
+
+---
+
+## Retirement Simulation
+
+### Task Overview — Retirement
+
+| ID | Task | Depends on | Status |
+|----|------|-----------|--------|
+| B16 | Design docs (plan, UC-59 to UC-63, calculations, view spec) | — | ✅ |
+| B17 | Schema + migration `035_retirement_scenarios` + models/queries | B16 | ✅ |
+| B18 | Retirement engine + API (`simulate` + scenario CRUD) | B17 | ✅ |
+| B19 | `/retirement` view, components, i18n and sidebar | B18 | ✅ |
+| B20 | Docs status, changelogs, version bumps and full suites | B19 | ✅ |
+
+Critical path: **B16 → B17 → B18 → B19 → B20**.
+
+### B16 · Design Docs
+
+**Status**: ✅ · **Depends on**: none
+
+### Deliverables
+
+- `doc/plans/retirement.md` — modes, glossary, formulas, saved scenarios,
+  decisions log.
+- `doc/uc_10_retirement.md` — UC-59 to UC-63.
+- `doc/subsystems/views/retirement.md`.
+- `doc/calculations/finance.md` §18 and the inventory, UI, API, database and
+  roadmap updates.
+
+### B17 · Schema and Migration
+
+**Status**: ✅ · **Depends on**: B16
+
+### Deliverables
+
+- Migration `035_retirement_scenarios`: profile-scoped `retirement_scenarios`
+  table with the unique name key.
+- `schema.sql`, `PROFILE_TABLES`, the profile-delete order and migration tests.
+- Scenario models and queries.
+
+### B18 · Engine and API
+
+**Status**: ✅ · **Depends on**: B17
+
+### Deliverables
+
+- `retirement_svc` with the four pure calculations, the monthly schedule and the
+  warnings.
+- `POST /retirement/simulate` and the scenario CRUD routes.
+- Service and route tests for the four modes, zero return, already-funded case
+  and validation.
+
+### B19 · Retirement View
+
+**Status**: ✅ · **Depends on**: B18
+
+### Deliverables
+
+- `/retirement` page with the mode tabs, inputs, results, chart, milestones and
+  saved-scenario card.
+- Save/load/delete modal, i18n in EN/ES/JA, sidebar entry under Analysis.
+- Page and component tests, plus the E2E page-load entry.
+
+### B20 · Docs, Release and Suites
+
+**Status**: ✅ · **Depends on**: B19
+
+### Deliverables
+
+- UC-59 to UC-63 status, view and plan status, view/API/database docs, README
+  and roadmap check.
+- BE `0.38.0` / FE `0.44.0` changelog entries.
+- Full backend and frontend suites, `ruff`, `mypy`, `svelte-check`,
+  `validate-i18n`, build and E2E.
+
+All retirement tasks are done.

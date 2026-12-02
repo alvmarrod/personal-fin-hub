@@ -351,6 +351,28 @@ payment and supplies the scheduled amount. Future entries can be replaced.
 One row per cash movement. Only `principal_amount` reduces the outstanding.
 Editing or deleting the linked transaction re-derives the payment.
 
+### retirement_scenarios
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT |
+| `profile_id` | INTEGER | NOT NULL, REFERENCES profiles(id) |
+| `name` | TEXT | NOT NULL; unique on `(profile_id, name)` |
+| `mode` | TEXT | NOT NULL, CHECK (`income_from_capital`, `capital_for_income`, `save_to_capital`, `save_to_income`) |
+| `current_age` | INTEGER | |
+| `retirement_age` | INTEGER | NOT NULL |
+| `life_expectancy` | INTEGER | |
+| `current_savings` | REAL | |
+| `capital_at_retirement` | REAL | |
+| `target_monthly_income` | REAL | |
+| `annual_return` | REAL | NOT NULL |
+| `created_at`, `updated_at` | TEXT | DEFAULT (datetime('now')) |
+
+Saved retirement simulations. The table stores the inputs only; results are
+always recomputed by the pure retirement engine. Numeric fields are nullable
+because each mode requires a different subset; the service validates the subset.
+Removed with its profile.
+
 ### fiscal_periods
 
 | Column | Type | Constraints |
@@ -438,6 +460,7 @@ Pure catalog, no formula — the user selects a named fee and enters its amount 
 - debt_payments (many) → debt_plan_entries (one)
 - debt_plan_entries (many) → debts (one)
 - schedules (many) → debts (one) via debt_id
+- retirement_scenarios (many) → profiles (one)
 - prices (many) → market_assets (one)
 - manual_values (many) → portfolio_assets (one) via portfolio_asset_id
 - balance_snapshots (many) → entities (one)

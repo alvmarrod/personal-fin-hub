@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.44.0] — 2026-12-02
+
+### Added
+
+- **Retirement view** (`/retirement`, Analysis): four-mode simulator in today's money (income from capital, capital for income, save to capital, save to income). It shows the headline result, the capital and totals, a balance-by-age chart that separates accumulation and retirement, warnings, and a saved-scenarios card with save, load and delete. Amounts are masked in privacy mode.
+
 ## [0.43.0] — 2026-12-02
 
 ### Added

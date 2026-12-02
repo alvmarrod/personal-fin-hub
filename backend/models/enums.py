@@ -100,6 +100,13 @@ class RateResetMode(StrEnum):
     KEEP_INSTALLMENT = "keep_installment"
 
 
+class RetirementMode(StrEnum):
+    INCOME_FROM_CAPITAL = "income_from_capital"
+    CAPITAL_FOR_INCOME = "capital_for_income"
+    SAVE_TO_CAPITAL = "save_to_capital"
+    SAVE_TO_INCOME = "save_to_income"
+
+
 class DisbursementMode(StrEnum):
     POCKET = "pocket"
     NONE = "none"

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from models.enums import (
     AssetClass,
@@ -25,6 +25,7 @@ from models.enums import (
     Layer,
     PeriodicityType,
     RateResetMode,
+    RetirementMode,
     StrategyBucket,
     TrackingMode,
     TransactionType,
@@ -564,6 +565,108 @@ class DebtDetail(DebtResponse):
     rates: list[DebtRate] = []
     payments: list[DebtPayment] = []
     plan: list[DebtPlanEntry] = []
+
+
+class RetirementSimulation(BaseModel):
+    mode: RetirementMode
+    current_age: int | None = None
+    retirement_age: int
+    life_expectancy: int | None = None
+    current_savings: float | None = None
+    capital_at_retirement: float | None = None
+    target_monthly_income: float | None = None
+    annual_return: float
+
+    def _require(self, field: str, message: str) -> None:
+        if getattr(self, field) is None:
+            raise ValueError(message)
+
+    @model_validator(mode="after")
+    def _validate(self):
+        if not 0 <= self.retirement_age <= 120:
+            raise ValueError("retirement_age must be between 0 and 120")
+        if not -20 <= self.annual_return <= 30:
+            raise ValueError("annual_return must be between -20 and 30")
+        if self.current_age is not None and not 0 <= self.current_age <= 120:
+            raise ValueError("current_age must be between 0 and 120")
+        if self.life_expectancy is not None and not 0 <= self.life_expectancy <= 120:
+            raise ValueError("life_expectancy must be between 0 and 120")
+        if self.current_savings is not None and self.current_savings < 0:
+            raise ValueError("current_savings cannot be negative")
+        if self.capital_at_retirement is not None and self.capital_at_retirement <= 0:
+            raise ValueError("capital_at_retirement must be positive")
+        if self.target_monthly_income is not None and self.target_monthly_income <= 0:
+            raise ValueError("target_monthly_income must be positive")
+
+        if self.mode == RetirementMode.INCOME_FROM_CAPITAL:
+            self._require("capital_at_retirement", "capital_at_retirement is required")
+            self._require("life_expectancy", "life_expectancy is required")
+        elif self.mode == RetirementMode.CAPITAL_FOR_INCOME:
+            self._require("target_monthly_income", "target_monthly_income is required")
+            self._require("life_expectancy", "life_expectancy is required")
+        elif self.mode == RetirementMode.SAVE_TO_CAPITAL:
+            self._require("current_age", "current_age is required")
+            self._require("current_savings", "current_savings is required")
+            self._require("capital_at_retirement", "capital_at_retirement is required")
+        else:
+            self._require("current_age", "current_age is required")
+            self._require("current_savings", "current_savings is required")
+            self._require("target_monthly_income", "target_monthly_income is required")
+            self._require("life_expectancy", "life_expectancy is required")
+
+        if self.mode in (RetirementMode.SAVE_TO_CAPITAL, RetirementMode.SAVE_TO_INCOME):
+            if self.current_age is not None and self.retirement_age <= self.current_age:
+                raise ValueError("retirement_age must be after current_age")
+        if self.mode in (
+            RetirementMode.INCOME_FROM_CAPITAL,
+            RetirementMode.CAPITAL_FOR_INCOME,
+            RetirementMode.SAVE_TO_INCOME,
+        ):
+            if self.life_expectancy is not None and self.life_expectancy <= self.retirement_age:
+                raise ValueError("life_expectancy must be after retirement_age")
+        return self
+
+
+class RetirementScheduleRow(BaseModel):
+    age: float
+    phase: Literal["accumulation", "retirement"]
+    balance: float
+    contribution: float = 0
+    withdrawal: float = 0
+    growth: float = 0
+
+
+class RetirementResult(BaseModel):
+    mode: RetirementMode
+    retirement_age: int
+    life_expectancy: int | None = None
+    annual_return: float
+    capital_at_retirement: float | None = None
+    monthly_contribution: float | None = None
+    monthly_income: float | None = None
+    total_contributions: float = 0
+    total_withdrawals: float = 0
+    total_growth: float = 0
+    warnings: list[str] = []
+    schedule: list[RetirementScheduleRow] = []
+
+
+class RetirementScenarioBody(RetirementSimulation):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value or len(value) > 80:
+            raise ValueError("name must be 1 to 80 characters")
+        return value
+
+
+class RetirementScenario(RetirementScenarioBody):
+    id: int
+    created_at: datetime
+    updated_at: datetime
 
 
 class MarketAsset(BaseModel):

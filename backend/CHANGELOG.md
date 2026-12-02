@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.38.0] — 2026-12-02
+
+### Added
+
+- **Retirement simulation**: `POST /retirement/simulate` with four modes in today's money (income from capital, capital for income, save to capital, save to income). The response gives the monthly schedule, the totals and warnings. A real annual return applies to both phases. `GET/POST /retirement/scenarios` and `PUT/DELETE /retirement/scenarios/{id}` store named input presets in the profile-scoped `retirement_scenarios` table (migration `035_retirement_scenarios`); results are always recomputed.
+
 ## [0.37.0] — 2026-12-02
 
 ### Added
