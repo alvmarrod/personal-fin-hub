@@ -343,10 +343,10 @@ All debt tasks are done.
 | ID | Task | Depends on | Status |
 |----|------|-----------|--------|
 | B16 | Design docs (plan, UC-59 to UC-63, calculations, view spec) | — | ✅ |
-| B17 | Schema + migration `035_retirement_scenarios` + models/queries | B16 | ⬜ |
-| B18 | Retirement engine + API (`simulate` + scenario CRUD) | B17 | ⬜ |
-| B19 | `/retirement` view, components, i18n and sidebar | B18 | ⬜ |
-| B20 | Docs status, changelogs, version bumps and full suites | B19 | ⬜ |
+| B17 | Schema + migration `035_retirement_scenarios` + models/queries | B16 | ✅ |
+| B18 | Retirement engine + API (`simulate` + scenario CRUD) | B17 | ✅ |
+| B19 | `/retirement` view, components, i18n and sidebar | B18 | ✅ |
+| B20 | Docs status, changelogs, version bumps and full suites | B19 | ✅ |
 
 Critical path: **B16 → B17 → B18 → B19 → B20**.
 
@@ -365,7 +365,7 @@ Critical path: **B16 → B17 → B18 → B19 → B20**.
 
 ### B17 · Schema and Migration
 
-**Status**: ⬜ · **Depends on**: B16
+**Status**: ✅ · **Depends on**: B16
 
 ### Deliverables
 
@@ -376,7 +376,7 @@ Critical path: **B16 → B17 → B18 → B19 → B20**.
 
 ### B18 · Engine and API
 
-**Status**: ⬜ · **Depends on**: B17
+**Status**: ✅ · **Depends on**: B17
 
 ### Deliverables
 
@@ -388,7 +388,7 @@ Critical path: **B16 → B17 → B18 → B19 → B20**.
 
 ### B19 · Retirement View
 
-**Status**: ⬜ · **Depends on**: B18
+**Status**: ✅ · **Depends on**: B18
 
 ### Deliverables
 
@@ -399,7 +399,7 @@ Critical path: **B16 → B17 → B18 → B19 → B20**.
 
 ### B20 · Docs, Release and Suites
 
-**Status**: ⬜ · **Depends on**: B19
+**Status**: ✅ · **Depends on**: B19
 
 ### Deliverables
 
@@ -408,3 +408,5 @@ Critical path: **B16 → B17 → B18 → B19 → B20**.
 - BE `0.38.0` / FE `0.44.0` changelog entries.
 - Full backend and frontend suites, `ruff`, `mypy`, `svelte-check`,
   `validate-i18n`, build and E2E.
+
+All retirement tasks are done.

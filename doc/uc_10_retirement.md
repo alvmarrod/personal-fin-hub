@@ -4,7 +4,7 @@ Operations for the retirement simulator. The engine is pure: it reads no
 portfolio data and writes no transactions. Named scenarios are the only stored
 data.
 
-All use cases are planned. See `doc/plans/retirement.md` for the full design and
+All use cases are implemented (BE 0.38.0 / FE 0.44.0). See `doc/plans/retirement.md` for the full design and
 `doc/calculations/finance.md` §18 for the formulas.
 
 > **Value basis**: every amount is in today's money. The annual return is a real
@@ -14,7 +14,7 @@ All use cases are planned. See `doc/plans/retirement.md` for the full design and
 
 ## UC-59: Simulate income from capital
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.38.0 / FE 0.44.0).
 
 **Trigger**: The user has a capital at retirement and wants the monthly income it
 can support until a given age.
@@ -59,7 +59,7 @@ the total growth.
 
 ## UC-60: Simulate capital required for income
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.38.0 / FE 0.44.0).
 
 **Trigger**: The user wants a monthly income in retirement and needs the capital
 that funds it until a given age.
@@ -101,7 +101,7 @@ and the total growth.
 
 ## UC-61: Simulate monthly saving to reach a target capital
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.38.0 / FE 0.44.0).
 
 **Trigger**: The user wants a capital at retirement and needs the monthly saving
 from today.
@@ -148,7 +148,7 @@ contributed and the total growth.
 
 ## UC-62: Simulate monthly saving to reach a target income
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.38.0 / FE 0.44.0).
 
 **Trigger**: The user wants a monthly income in retirement and needs the monthly
 saving from today.
@@ -196,7 +196,7 @@ growth.
 
 ## UC-63: Save and manage retirement scenarios
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.38.0 / FE 0.44.0).
 
 **Trigger**: The user wants to keep a simulation and load it later.
 

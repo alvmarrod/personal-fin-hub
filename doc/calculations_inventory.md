@@ -169,20 +169,20 @@ threshold, the trend direction, and the formula descriptor (`real_rate`,
 
 ## Retirement (`/retirement`)
 
-Planned. All amounts are in today's money in the display currency. The engine
+Implemented. All amounts are in today's money in the display currency. The engine
 is pure; the view stores only optional named scenario inputs. See
 `doc/plans/retirement.md` and UC-59 to UC-63.
 
 | Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
 |-----------|--------------|--------------------------------|--------|----------------------|
-| Selector | Mode tabs | Not defined — UI control | 📋 | Planned: four tabs that switch the input set. |
-| MetricCard | Monthly income / Required capital / Monthly contribution | §18.4 | 📋 | Planned: `retirement_svc.simulate()` returns the headline value. |
-| MetricCard | Capital at retirement | §18.2, §18.3 | 📋 | Planned: input echo or calculated value. |
-| MetricCard | Total contributed / Total withdrawn / Total growth | §18.2, §18.3 | 📋 | Planned: sums of the monthly schedule. |
-| LineChart | Balance over age | §18.2, §18.3 | 📋 | Planned: monthly schedule from the API, retirement marker. |
-| Warning | Savings already cover the target | §18.2 | 📋 | Planned: `C = 0` with the `savings_already_cover_target` warning. |
-| Warning | Contribution exceeds the desired income | §18.2 | 📋 | Planned: `contribution_exceeds_income` warning. |
-| Card | Saved scenarios | Not defined — input storage | 📋 | Planned: `GET/POST/PUT/DELETE /retirement/scenarios`. |
+| Selector | Mode tabs | Not defined — UI control | ✅ | `routes/retirement/+page.svelte`: four tabs that switch the input set. |
+| MetricCard | Monthly income / Required capital / Monthly contribution | §18.4 | ✅ | `services/retirement_svc.py` (`simulate`) returns the headline value. |
+| MetricCard | Capital at retirement | §18.2, §18.3 | ✅ | Input echo or calculated value from `simulate`. |
+| MetricCard | Total contributed / Total withdrawn / Total growth | §18.2, §18.3 | ✅ | Sums of the monthly schedule, returned by `simulate`. |
+| LineChart | Balance over age | §18.2, §18.3 | ✅ | Monthly schedule from the API; the series splits into accumulation and retirement at the retirement age. |
+| Warning | Savings already cover the target | §18.2 | ✅ | `C = 0` with the `savings_already_cover_target` warning. |
+| Warning | Contribution exceeds the desired income | §18.2 | ✅ | `contribution_exceeds_income` warning. |
+| Card | Saved scenarios | Not defined — input storage | ✅ | `GET/POST/PUT/DELETE /retirement/scenarios`; inputs only, results recomputed. |
 
 ---
 

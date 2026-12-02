@@ -1,6 +1,6 @@
 # Plan — Retirement Simulation
 
-**Status**: design (planned).
+**Status**: implemented (BE 0.38.0 / FE 0.44.0).
 **Source** (planned): `backend/services/retirement_svc.py`,
 `backend/routes/retirement.py`, `frontend/src/routes/retirement/+page.svelte`.
 **Depends on**: nothing. The simulation is independent from the portfolio and the
@@ -378,7 +378,7 @@ Retirement                                             [EUR]
   contribution.
 - Secondary metrics: capital at retirement, total contributed, total withdrawn,
   total growth.
-- Balance-over-age line chart. A vertical marker shows the retirement age.
+- Balance-over-age line chart. The series splits into accumulation and retirement at the retirement age.
 - Milestone rows: retirement age, life expectancy, and the end of the horizon.
 - Warnings from the API. The view translates the codes.
 - Privacy mode masks amounts. Ages and the annual return stay visible.

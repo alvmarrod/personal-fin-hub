@@ -1,6 +1,6 @@
 # View: Retirement (`/retirement`)
 
-**Status**: planned.
+**Status**: implemented (BE 0.38.0 / FE 0.44.0).
 **Source** (planned): `frontend/src/routes/retirement/+page.svelte`,
 `lib/components/retirement/*`.
 
@@ -65,7 +65,7 @@ current mode is valid.
 - **Secondary metrics**: capital at retirement, total contributed, total
   withdrawn, total growth.
 - **Balance chart**: line chart with age on the x-axis and the balance on the y.
-  A vertical marker shows the retirement age. Modes 1 and 2 show the retirement
+  The series splits into accumulation and retirement at the retirement age. Modes 1 and 2 show the retirement
   phase only. Mode 3 shows the accumulation phase only. Mode 4 shows both.
 - **Milestones**: retirement age, life expectancy, and the end of the horizon.
 - **Warnings**: translated from the API warning codes.
@@ -86,8 +86,8 @@ current mode is valid.
   update, newest first.
 - **Empty saved list**: a short line says that the user can save the current
   simulation.
-- **Validation errors**: shown inline under the inputs. The last good result stays
-  visible until a valid request replaces it.
+- **Validation errors**: shown inline in the results area. The result clears until a
+  valid request succeeds.
 
 ## Edge cases
 

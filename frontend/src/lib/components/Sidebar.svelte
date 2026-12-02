@@ -44,6 +44,7 @@
       labelKey: 'sidebar.analysis',
       items: [
         { href: '/investment-market-cycle', labelKey: 'sidebar.marketCycle', icon: 'cycle' },
+        { href: '/retirement', labelKey: 'sidebar.retirement', icon: 'retirement' },
         { href: '/tax', labelKey: 'sidebar.tax', icon: 'tax' },
         { href: '/cash-flow', labelKey: 'sidebar.cashFlow', icon: 'cashflow' },
       ],
@@ -281,6 +282,18 @@
               <line x1="12" y1="19" x2="12" y2="22"></line>
               <line x1="2" y1="12" x2="5" y2="12"></line>
               <line x1="19" y1="12" x2="22" y2="12"></line>
+            </svg>
+          {:else if icon === 'retirement'}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="M4.9 4.9l1.4 1.4"></path>
+              <path d="M17.7 17.7l1.4 1.4"></path>
+              <path d="M19.1 4.9l-1.4 1.4"></path>
+              <path d="M6.3 17.7l-1.4 1.4"></path>
             </svg>
           {:else if icon === 'backup'}
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

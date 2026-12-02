@@ -31,6 +31,7 @@ _PROFILE_DELETE_ORDER = [
     "entities",
     "fiscal_exemptions",
     "strategy_targets",
+    "retirement_scenarios",
 ]
 
 

@@ -171,8 +171,8 @@ Covers all implemented and planned operations. Each use case describes:
 
 | UC | Title | Status |
 |----|-------|--------|
-| UC-59 | Simulate income from capital | 📋 |
-| UC-60 | Simulate capital required for income | 📋 |
-| UC-61 | Simulate monthly saving to reach a target capital | 📋 |
-| UC-62 | Simulate monthly saving to reach a target income | 📋 |
-| UC-63 | Save and manage retirement scenarios | 📋 |
+| UC-59 | Simulate income from capital | ✅ |
+| UC-60 | Simulate capital required for income | ✅ |
+| UC-61 | Simulate monthly saving to reach a target capital | ✅ |
+| UC-62 | Simulate monthly saving to reach a target income | ✅ |
+| UC-63 | Save and manage retirement scenarios | ✅ |

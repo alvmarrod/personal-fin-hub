@@ -22,9 +22,9 @@ class TestMigrationRunner(unittest.TestCase):
 
         _run_migrations(self.conn)
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 34)
+        self.assertEqual(len(applied), 35)
         self.assertEqual(applied[0], "001_purchase_date")
-        self.assertEqual(applied[-1], "034_debt")
+        self.assertEqual(applied[-1], "035_retirement_scenarios")
 
     def test_bootstrap_is_idempotent(self):
         from db.connection import _run_migrations
@@ -32,14 +32,14 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
         _run_migrations(self.conn)
         count = self.conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(count, 34)
+        self.assertEqual(count, 35)
 
     def test_run_migrations_reports_applied_versions(self):
         from db.connection import _run_migrations
 
         applied = _run_migrations(self.conn)
-        self.assertEqual(len(applied), 34)
-        self.assertEqual(applied[-1], "034_debt")
+        self.assertEqual(len(applied), 35)
+        self.assertEqual(applied[-1], "035_retirement_scenarios")
 
         applied_again = _run_migrations(self.conn)
         self.assertEqual(applied_again, [])
@@ -64,8 +64,8 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
 
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 34)
-        self.assertEqual(applied[-1], "034_debt")
+        self.assertEqual(len(applied), 35)
+        self.assertEqual(applied[-1], "035_retirement_scenarios")
 
     def test_020_converts_mixed_rows_during_bootstrap(self):
         from db.connection import _run_migrations
@@ -1899,3 +1899,35 @@ class TestDebtMigration(unittest.TestCase):
         self.assertFalse(mod.verify(self.conn))
         mod.up(self.conn)
         self.assertTrue(mod.verify(self.conn))
+
+
+class TestRetirementMigration(unittest.TestCase):
+    """Migration 035: profile-scoped retirement scenario presets."""
+
+    MODULE = "db.migrations.035_retirement_scenarios"
+
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA_PATH.read_text())
+
+    def tearDown(self):
+        self.conn.close()
+
+    def test_verify_true_on_the_current_schema(self):
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        self.assertTrue(mod.verify(self.conn))
+
+    def test_unique_name_per_profile(self):
+        self.conn.execute("INSERT INTO profiles (id, name) VALUES (1, 'Default')")
+        self.conn.execute(
+            "INSERT INTO retirement_scenarios (profile_id, name, mode, retirement_age, annual_return) "
+            "VALUES (1, 'Early', 'save_to_income', 60, 5.0)"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(
+                "INSERT INTO retirement_scenarios (profile_id, name, mode, retirement_age, annual_return) "
+                "VALUES (1, 'Early', 'save_to_capital', 60, 5.0)"
+            )

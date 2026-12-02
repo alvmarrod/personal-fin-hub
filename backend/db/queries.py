@@ -447,6 +447,70 @@ def insert_strategy_target(conn: sqlite3.Connection, effective_from: str, bucket
     )
 
 
+# ---------------------------------------------------------------------------
+# Retirement scenario queries
+# ---------------------------------------------------------------------------
+
+RETIREMENT_SCENARIO_COLUMNS = (
+    "name",
+    "mode",
+    "current_age",
+    "retirement_age",
+    "life_expectancy",
+    "current_savings",
+    "capital_at_retirement",
+    "target_monthly_income",
+    "annual_return",
+)
+
+
+def list_retirement_scenarios(conn: sqlite3.Connection) -> list[dict]:
+    query = (
+        "SELECT * FROM retirement_scenarios WHERE 1=1" + _profile_clause(conn) + " ORDER BY updated_at DESC, id DESC"
+    )
+    return [dict(row) for row in conn.execute(query, _profile_params(conn)).fetchall()]
+
+
+def get_retirement_scenario(conn: sqlite3.Connection, scenario_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM retirement_scenarios WHERE id = ?" + _profile_clause(conn),
+        (scenario_id,) + _profile_params(conn),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def insert_retirement_scenario(conn: sqlite3.Connection, **fields: Any) -> int:
+    data = {key: fields.get(key) for key in RETIREMENT_SCENARIO_COLUMNS}
+    columns = ", ".join(data)
+    placeholders = ", ".join("?" for _ in data)
+    cursor = conn.execute(
+        f"INSERT INTO retirement_scenarios (profile_id, {columns}) VALUES (?, {placeholders})",
+        (_pid(conn), *data.values()),
+    )
+    return _lastrowid(cursor)
+
+
+def update_retirement_scenario(conn: sqlite3.Connection, scenario_id: int, **fields: Any) -> int:
+    data = {key: value for key, value in fields.items() if key in RETIREMENT_SCENARIO_COLUMNS}
+    if not data:
+        return 0
+    assignments = ", ".join(f"{key} = ?" for key in data)
+    cursor = conn.execute(
+        f"UPDATE retirement_scenarios SET {assignments}, updated_at = datetime('now') WHERE id = ?"
+        + _profile_clause(conn),
+        (*data.values(), scenario_id) + _profile_params(conn),
+    )
+    return cursor.rowcount
+
+
+def delete_retirement_scenario(conn: sqlite3.Connection, scenario_id: int) -> int:
+    cursor = conn.execute(
+        "DELETE FROM retirement_scenarios WHERE id = ?" + _profile_clause(conn),
+        (scenario_id,) + _profile_params(conn),
+    )
+    return cursor.rowcount
+
+
 def get_profile_timezone(conn: sqlite3.Connection) -> str | None:
     """Timezone of the active profile, or None when unscoped."""
     row = conn.execute("SELECT timezone FROM profiles WHERE id = ?", (_pid(conn),)).fetchone()
