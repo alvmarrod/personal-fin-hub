@@ -27,7 +27,7 @@ and restore procedure.
 | `created_at` | TEXT | NOT NULL DEFAULT (datetime('now')) — stored as UTC instant |
 | `updated_at` | TEXT | NOT NULL DEFAULT (datetime('now')) — stored as UTC instant |
 
-Every user-created table below carries a `profile_id INTEGER REFERENCES profiles(id)` column scoping its rows to a profile. Market reference data (`currencies`, `market_assets`, `prices`, `stock_splits`) and `scheduler_state` are shared and intentionally not profile-scoped.
+Every user-created table below carries a `profile_id INTEGER REFERENCES profiles(id)` column scoping its rows to a profile. Market reference data (`currencies`, `market_assets`, `prices`, `market_fundamentals`, `stock_splits`) and `scheduler_state` are shared and intentionally not profile-scoped.
 
 ### market_assets
 
@@ -227,6 +227,20 @@ Time-series snapshot ledger for manual-tracked assets (UC-45). Each row states t
 | `timestamp` | DATETIME | NOT NULL — UTC instant. System time: market prices, always UTC, no profile-tz conversion |
 | `price` | REAL | NOT NULL |
 | `provider` | TEXT | |
+
+### market_fundamentals
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `market_code` | TEXT | PRIMARY KEY, REFERENCES market_assets(market_code) |
+| `fetched_at` | TEXT | NOT NULL — UTC instant of the last successful fetch |
+| `provider` | TEXT | NOT NULL DEFAULT `market-api` |
+| `payload` | TEXT | NOT NULL — JSON with `info`, `financials`, `balance_sheet`, `cashflow`, `dividends` |
+
+Global market cache, shared across profiles. One row per market asset. The
+screener analysis is derived on request; nothing is stored. `fetched_at` changes
+only on success. Deleting a market asset deletes its row. Added by migration
+`036_market_fundamentals`.
 
 ### entities
 
@@ -462,6 +476,7 @@ Pure catalog, no formula — the user selects a named fee and enters its amount 
 - schedules (many) → debts (one) via debt_id
 - retirement_scenarios (many) → profiles (one)
 - prices (many) → market_assets (one)
+- market_fundamentals (one) → market_assets (one)
 - manual_values (many) → portfolio_assets (one) via portfolio_asset_id
 - balance_snapshots (many) → entities (one)
 - balance_snapshots (many) → currencies (one)

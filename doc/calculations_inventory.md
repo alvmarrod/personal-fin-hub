@@ -186,6 +186,29 @@ is pure; the view stores only optional named scenario inputs. See
 
 ---
 
+## Market Screener (`/screener`)
+
+Planned. The universe is every market asset, held or watched. Stocks are
+analysed; other types are listed as *Not analysed*. Amounts stay in the asset's
+native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.
+
+| Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
+|-----------|--------------|--------------------------------|--------|----------------------|
+| Summary card | Market assets / Analysed | Counts, not a calculation | 📋 | Planned: `GET /market/screener` counts. |
+| Summary card | Below fair value | §19.2 | 📋 | Planned: items with a positive margin of safety. |
+| Summary card | Average score | §19.3 | 📋 | Planned: mean checklist score over analysed stocks. |
+| Table column | Price / Fair value / Margin | §19.2 | 📋 | Planned: latest price and `screener_svc` fair value. |
+| Table column | P/E, ROE | §19.3 | 📋 | Planned: `info` ratios. |
+| Table column | Score / Verdict | §19.3 | 📋 | Planned: checklist score and verdict. |
+| Table column | Trend | §19.4 | 📋 | Planned: overall business trend. |
+| Detail | Fundamentals grid | §19.1–§19.3 | 📋 | Planned: cached `info` and annual statements. |
+| Detail | Fair-value card | §19.2 | 📋 | Planned: EPS, growth, fair value and margin. |
+| Detail | Buffett-style checklist | §19.3 | 📋 | Planned: eight criteria with value and threshold. |
+| Detail | Five-year trends + sparkline | §19.4 | 📋 | Planned: up to five annual columns per metric. |
+| Button | Refresh fundamentals | Not a calculation | 📋 | Planned: `POST /market/sync-fundamentals`. |
+
+---
+
 ## World KPI Layer (backend)
 
 Not a view. The world-KPI normalization step
