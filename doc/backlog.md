@@ -410,3 +410,82 @@ Critical path: **B16 → B17 → B18 → B19 → B20**.
   `validate-i18n`, build and E2E.
 
 All retirement tasks are done.
+
+---
+
+## Market Screener
+
+### Task Overview — Market Screener
+
+| ID | Task | Depends on | Status |
+|----|------|-----------|--------|
+| B21 | Design docs (plan, UC-64 to UC-66, calculations, view spec) | — | ✅ |
+| B22 | Schema + migration `036_market_fundamentals` + fundamentals sync | B21 | ✅ |
+| B23 | Screener analysis, fair value, checklist, trends and API | B22 | ✅ |
+| B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ✅ |
+| B25 | Docs status, changelogs, version bumps and full suites | B24 | ✅ |
+
+Critical path: **B21 → B22 → B23 → B24 → B25**.
+
+### B21 · Design Docs
+
+**Status**: ✅ · **Depends on**: none
+
+### Deliverables
+
+- `doc/plans/market_screener.md` — universe, data source, rate limits, fair
+  value, checklist, five-year trends and decisions.
+- `doc/uc_11_market_screener.md` — UC-64 to UC-66.
+- `doc/subsystems/views/screener.md`.
+- `doc/calculations/finance.md` §19 and the inventory, UI, API, database and
+  datasource updates.
+
+### B22 · Schema and Fundamentals Sync
+
+**Status**: ✅ · **Depends on**: B21
+
+### Deliverables
+
+- Migration `036_market_fundamentals`: global cache table.
+- `schema.sql`, migration tests and market-asset delete cleanup.
+- `fundamentals_sync_svc`: one request per stock, 7-day freshness, 2-second
+  pacing, single-flight and circuit breaker.
+- Sync and cache tests.
+
+### B23 · Screener Analysis and API
+
+**Status**: ✅ · **Depends on**: B22
+
+### Deliverables
+
+- `screener_svc`: metric extraction, fair value, checklist, five-year trends and
+  verdicts.
+- `GET /market/screener`, `GET /market/screener/{market_code}` and
+  `POST /market/sync-fundamentals`.
+- Formula, trend, route and validation tests.
+
+### B24 · Screener View
+
+**Status**: ✅ · **Depends on**: B23
+
+### Deliverables
+
+- `/screener` page under Investments: summary cards, filters, sortable table,
+  refresh and stale/error states.
+- `StockAnalysisModal` with fundamentals, fair value, checklist and five-year
+  trends.
+- `Sparkline` component, i18n in EN/ES/JA, sidebar entry and icon.
+- Page/modal tests and the E2E page-load entry.
+
+### B25 · Docs, Release and Suites
+
+**Status**: ✅ · **Depends on**: B24
+
+### Deliverables
+
+- UC-64 to UC-66 and view/plan status.
+- View, API, database, datasource and calculation inventory updates.
+- BE `0.39.0` / FE `0.45.0` changelog entries.
+- Full backend and frontend suites, lint, type checks, build and E2E.
+
+All market screener tasks are done.

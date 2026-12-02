@@ -2,7 +2,7 @@
 
 This document describes how financial values are computed throughout the system — portfolio, cash, cost basis, P&L, and tax. It serves as the authoritative reference for implementing or modifying any of this calculation logic.
 
-> **Scope**: this document covers the app's finance calculations (§1–§18). Macro/KPI mathematics lives in `doc/derived/macro.md`; the macro data pipeline is documented under `doc/datasources/` and `doc/kpis/`.
+> **Scope**: this document covers the app's finance calculations (§1–§19). Macro/KPI mathematics lives in `doc/derived/macro.md`; the macro data pipeline is documented under `doc/datasources/` and `doc/kpis/`.
 >
 > **Timezone note**: All date parameters ("date X") in this document are profile-tz calendar dates, resolved to UTC instants for database queries. The snapshot adjustment is placed at `ts − 1s` (UTC). The injection sentinel (§8) keeps its `23:59:59` placement in the profile timezone before UTC conversion. `now()` is the current UTC instant. See `doc/timezone_model.md`.
 
@@ -84,6 +84,12 @@ This document describes how financial values are computed throughout the system 
     - [18.5 Zero return](#185-zero-return)
     - [18.6 Worked examples](#186-worked-examples)
     - [18.7 Not included](#187-not-included)
+  - [19. Market Screener Analysis](#19-market-screener-analysis)
+    - [19.1 Data source and units](#191-data-source-and-units)
+    - [19.2 Fair value](#192-fair-value)
+    - [19.3 Quality checklist](#193-quality-checklist)
+    - [19.4 Five-year trends](#194-five-year-trends)
+    - [19.5 Not included](#195-not-included)
   - [Appendix: Calculations Not Currently Defined](#appendix-calculations-not-currently-defined)
 
 ---
@@ -972,6 +978,163 @@ The engine uses these forms directly when `r = 0` to avoid a division by zero.
 - Sequence-of-returns risk, Monte Carlo and historical return sequences.
 - An inheritance target at the end of the horizon.
 - Separate accumulation and retirement returns.
+
+---
+
+## 19. Market Screener Analysis
+
+The `/screener` view analyses the market-asset watchlist. The calculation is
+read-only: it uses the cached external payload and the latest stored price. See
+`doc/plans/market_screener.md` for the universe, API and view.
+
+### 19.1 Data source and units
+
+`GET /symbol/{ticker}` returns `info`, `financials`, `balance_sheet`, `cashflow`
+and `dividends` in one payload. The app stores these blocks in
+`market_fundamentals` and derives every number below. It does not call the
+provider's per-field calculated endpoints.
+
+The annual statements are row-oriented:
+
+```json
+{
+  "Total Revenue": {"2025-09-30": 154000000, "2024-09-30": 139000000}
+}
+```
+
+- Fiscal years are sorted ascending. The last up to five columns are used. The
+  provider usually returns four annual columns.
+- Amounts are in the asset's native currency. The screener does not apply the
+  display currency: converting the price without the EPS would break the
+  fair-value comparison.
+- Non-finite and missing values are treated as unavailable.
+
+### 19.2 Fair value
+
+```text
+fair_value = trailing_eps * (8.5 + 2 * earnings_growth * 100)
+discount = (fair_value - price) / fair_value
+margin_of_safety = discount
+```
+
+- `trailing_eps` comes from `info.trailingEps` or
+  `info.epsTrailingTwelveMonths`.
+- `earnings_growth` comes from `info.earningsGrowth`, as a decimal.
+- The fair value is unavailable when EPS <= 0 or growth <= 0.
+- `price` is the latest stored price. `info.currentPrice` is the fallback.
+- The analyst target is a separate reference and is not the fair value.
+
+**Worked example**: EPS 5, growth 10%, price 120.
+
+```text
+fair_value = 5 * (8.5 + 2 * 0.10 * 100) = 142.50
+discount = (142.50 - 120) / 142.50 = 15.8%
+```
+
+### 19.3 Quality checklist
+
+Eight fixed criteria. A criterion is passed, failed or unknown. Unknown criteria
+are excluded from the denominator.
+
+| Key | Criterion | Pass when |
+|---|---|---|
+| `roe` | Return on equity | `roe >= 15%` |
+| `roic` | Return on invested capital | `roic >= 12%` |
+| `debt_to_equity` | Leverage | `debt_to_equity <= 50%` |
+| `profit_margin` | Net margin | `profit_margin >= 10%` |
+| `free_cashflow` | Cash generation | `free_cashflow > 0` |
+| `growth` | Business growth | `revenue_growth > 0` and `earnings_growth > 0` |
+| `margin_of_safety` | Price below fair value | `margin_of_safety >= 25%` |
+| `forward_pe` | Reasonable price | `forward_pe <= 20` |
+
+`score = passed / available`.
+
+| Score | Verdict |
+|---|---|
+| >= 75% | Strong |
+| >= 60% | Good |
+| >= 40% | Fair |
+| < 40% | Weak |
+| fewer than 4 available | Insufficient |
+
+**Inputs**
+
+- `roe`: `info.returnOnEquity`, fallback net income / equity from the annual
+  statements.
+- `roic`: NOPAT / invested capital. NOPAT is operating income times
+  `(1 - tax rate)`. Invested capital is the `Invested Capital` row, fallback
+  `total debt + equity - cash`.
+- `debt_to_equity`: `info.debtToEquity` (percent), fallback total debt / equity.
+- `profit_margin`: `info.profitMargins` (decimal).
+- `free_cashflow`: `info.freeCashflow` or the latest statement.
+- `revenue_growth`, `earnings_growth`: `info` decimals.
+- `margin_of_safety`: §19.2.
+- `forward_pe`: `info.forwardPE`.
+
+The checklist is an educational interpretation of published Buffett criteria. It
+is not investment advice.
+
+### 19.4 Five-year trends
+
+Five metrics. FCF is mandatory.
+
+| Metric | Calculation |
+|---|---|
+| Revenue | `Total Revenue` / `Operating Revenue` |
+| Net income | `Net Income` / `Net Income Common Stockholders` / `Net Income Applicable To Common Shares` |
+| Free cash flow | `Free Cash Flow`, fallback operating cash flow minus capital expenditure |
+| Net margin | net income / revenue |
+| ROE | net income / ending equity |
+
+The annual columns are aligned by fiscal date. The balance-sheet date must match
+the income-statement date. A missing metric is skipped.
+
+**Growth rates**
+
+```text
+cagr = (last / first)^(1 / (n - 1)) - 1
+change_pp = last_pct - first_pct
+```
+
+**Verdicts**
+
+| Series | Growing / improving | Stable | Declining / deteriorating | Volatile |
+|---|---|---|---|---|
+| Revenue, net income, FCF | CAGR >= +5% | between -5% and +5% | CAGR <= -5% | sign change or at least two rises and two falls |
+| Net margin, ROE | change >= +2 pp | between -2 and +2 pp | change <= -2 pp | at least two rises and two falls |
+
+Fewer than three usable years gives `insufficient`.
+
+**Overall business trend**
+
+- `growing`: revenue, net income and FCF grow.
+- `stable`: revenue, net income and FCF are stable, and margins and ROE are
+  stable or improving.
+- `deteriorating`: revenue, net income or FCF declines, or margins or ROE
+  deteriorate.
+- `mixed`: the signals disagree.
+- `insufficient`: fewer than three usable years for the core metrics.
+
+**Worked example**
+
+| Metric | FY21 | FY22 | FY23 | FY24 | FY25 | Change | Verdict |
+|---|---|---|---|---|---|---|---|
+| Revenue | 100 | 112 | 126 | 139 | 154 | +11.4% CAGR | Growing |
+| Net income | 12 | 14 | 15 | 18 | 21 | +15.0% CAGR | Growing |
+| Free cash flow | 9 | 11 | 12 | 15 | 18 | +18.9% CAGR | Growing |
+| Net margin | 12.0% | 12.5% | 11.9% | 12.9% | 13.6% | +1.6 pp | Stable |
+| ROE | 18.0% | 19.0% | 18.5% | 20.0% | 21.0% | +3.0 pp | Improving |
+
+The overall business trend is `growing`.
+
+### 19.5 Not included
+
+- Whole-market scan.
+- ETF, fund and crypto fundamentals.
+- Top picks, ranking models or ML.
+- Display-currency conversion of per-share values.
+- Taxes, fees and portfolio returns.
+- Intraday analysis and price prediction.
 
 ---
 

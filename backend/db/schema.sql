@@ -181,6 +181,13 @@ CREATE TABLE prices (
     UNIQUE(market_code, timestamp)
 );
 
+CREATE TABLE market_fundamentals (
+    market_code TEXT PRIMARY KEY REFERENCES market_assets(market_code),
+    fetched_at TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'market-api',
+    payload TEXT NOT NULL
+);
+
 CREATE TABLE balance_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity_id INTEGER NOT NULL REFERENCES entities(id),

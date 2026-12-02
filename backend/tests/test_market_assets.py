@@ -251,6 +251,17 @@ class TestMarketAssetService(unittest.TestCase):
         with self.assertRaises(svc.MarketAssetNotFound):
             svc.get("DEL")
 
+    def test_delete_removes_the_fundamentals_cache(self):
+        svc = self.import_service()
+        svc.create(svc.MarketAsset(market_code="DEL", asset_type=AssetType.STOCK, currency_code="USD"))
+        self.conn.execute(
+            "INSERT INTO market_fundamentals (market_code, fetched_at, payload) VALUES ('DEL', '2026-12-01', '{}')"
+        )
+        self.conn.commit()
+        svc.delete("DEL")
+        row = self.conn.execute("SELECT 1 FROM market_fundamentals WHERE market_code = 'DEL'").fetchone()
+        self.assertIsNone(row)
+
     def test_delete_not_found(self):
         svc = self.import_service()
         with self.assertRaises(svc.MarketAssetNotFound):

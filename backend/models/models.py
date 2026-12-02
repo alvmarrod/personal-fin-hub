@@ -669,6 +669,114 @@ class RetirementScenario(RetirementScenarioBody):
     updated_at: datetime
 
 
+class BuffettCriterion(BaseModel):
+    key: str
+    value: float | None = None
+    secondary: float | None = None
+    threshold: float
+    unit: Literal["pct", "ratio", "amount"]
+    passed: bool | None = None
+    available: bool = True
+
+
+class TrendSeries(BaseModel):
+    values: list[float | None] = []
+    change_pct: float | None = None
+    change_pp: float | None = None
+    verdict: str
+    unit: Literal["amount", "pct"]
+
+
+class StockTrends(BaseModel):
+    years: list[str] = []
+    metrics: dict[str, TrendSeries] = {}
+    overall: str
+
+
+class ScreenerItem(BaseModel):
+    market_code: str
+    ticker: str | None = None
+    name: str | None = None
+    asset_type: AssetType
+    asset_class: AssetClass | None = None
+    currency: str | None = None
+    held: bool = False
+    price: float | None = None
+    price_as_of: str | None = None
+    price_source: Literal["market-api", "fundamentals", "none"] = "none"
+    has_fundamentals: bool = False
+    fetched_at: str | None = None
+    stale: bool = False
+    fair_value: float | None = None
+    margin_of_safety_pct: float | None = None
+    pe: float | None = None
+    roe_pct: float | None = None
+    checklist_score: int | None = None
+    checklist_max: int | None = None
+    checklist_verdict: Literal["strong", "good", "fair", "weak", "insufficient"] | None = None
+    trend: str | None = None
+
+
+class ScreenerCounts(BaseModel):
+    total: int = 0
+    stocks: int = 0
+    analysed: int = 0
+    stale: int = 0
+
+
+class ScreenerResponse(BaseModel):
+    as_of: str | None = None
+    counts: ScreenerCounts
+    items: list[ScreenerItem] = []
+
+
+class StockFundamentals(BaseModel):
+    market_cap: float | None = None
+    pe: float | None = None
+    forward_pe: float | None = None
+    pb: float | None = None
+    roe_pct: float | None = None
+    roic_pct: float | None = None
+    debt_to_equity_pct: float | None = None
+    profit_margin_pct: float | None = None
+    revenue_growth_pct: float | None = None
+    earnings_growth_pct: float | None = None
+    free_cashflow: float | None = None
+    dividend_yield_pct: float | None = None
+    payout_ratio_pct: float | None = None
+    beta: float | None = None
+    week52_low: float | None = None
+    week52_high: float | None = None
+    analyst_target: float | None = None
+    target_upside_pct: float | None = None
+    recommendation: str | None = None
+
+
+class StockAnalysis(ScreenerItem):
+    sector: str | None = None
+    industry: str | None = None
+    long_name: str | None = None
+    description: str | None = None
+    fair_value_eps: float | None = None
+    fair_value_growth_pct: float | None = None
+    fundamentals: StockFundamentals | None = None
+    criteria: list[BuffettCriterion] = []
+    trends: StockTrends | None = None
+
+
+class FundamentalsSyncError(BaseModel):
+    market_code: str
+    error: str
+
+
+class FundamentalsSyncResult(BaseModel):
+    synced: int = 0
+    skipped: int = 0
+    errors: list[FundamentalsSyncError] = []
+    busy: bool = False
+    circuit_open: bool = False
+
+
 class MarketAsset(BaseModel):
     market_code: str
     ticker: str | None = None

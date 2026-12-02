@@ -176,3 +176,13 @@ Covers all implemented and planned operations. Each use case describes:
 | UC-61 | Simulate monthly saving to reach a target capital | ✅ |
 | UC-62 | Simulate monthly saving to reach a target income | ✅ |
 | UC-63 | Save and manage retirement scenarios | ✅ |
+
+### Tier 11 — Market Screener
+
+[→ uc_11_market_screener.md](uc_11_market_screener.md)
+
+| UC | Title | Status |
+|----|-------|--------|
+| UC-64 | View market screener | ✅ |
+| UC-65 | Refresh market fundamentals | ✅ |
+| UC-66 | Assess a stock | ✅ |

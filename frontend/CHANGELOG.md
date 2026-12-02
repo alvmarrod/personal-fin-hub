@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.45.0] — 2026-12-02
+
+### Added
+
+- **Market screener** (`/screener`, Investments): a watchlist table with summary cards, search, type/held/analysed/verdict filters and sortable columns. Each row opens a detail modal with the fundamentals grid, the fair value and margin of safety, the eight-criterion checklist and five-year trends with sparklines. The page refreshes fundamentals manually, shows stale and API-outage states, keeps native currencies and masks amounts in privacy mode.
+
 ## [0.44.0] — 2026-12-02
 
 ### Added

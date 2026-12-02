@@ -111,10 +111,55 @@ History requests are chunked into consecutive windows of **at most 1 year** each
 
 *(to be defined)*
 
+## Fundamentals Payload for the Screener
+
+The market screener uses `GET /symbol/{ticker}` once per stock. The response
+includes the blocks the analysis needs:
+
+| Block | Content |
+|---|---|
+| `info` | Current price, market cap, valuation ratios, growth, sector, target |
+| `financials` | Annual income statement |
+| `balance_sheet` | Annual balance sheet |
+| `cashflow` | Annual cash-flow statement |
+| `dividends` | Dividend history |
+
+The screener stores `info`, `financials`, `balance_sheet`, `cashflow` and
+`dividends`. It drops `history` and the quarterly statements to keep the cache
+small.
+
+The provider also calculated `intrinsicValue`, `ROE`, `ROIC`, `pegRatio`,
+`targetRatio` and `annualGrowthRatio`. Each is a separate request. The screener
+derives the same values from the cached payload, so one stock costs one request.
+
+The annual statements are row-oriented JSON:
+
+```json
+{
+  "Total Revenue": {
+    "2025-09-30": 154000000,
+    "2024-09-30": 139000000
+  }
+}
+```
+
+The provider usually returns four annual columns, sometimes five. The screener
+uses the last up to five and labels the range.
+
+### Screener sync
+
+- One request per stock, 2 seconds apart.
+- Cache in `market_fundamentals` for 7 days.
+- Manual refresh only; no sync on page open.
+- A single-flight lock prevents overlapping runs.
+- The app's circuit breaker stops the run when the provider is unavailable.
+- `fetched_at` changes only after a successful fetch.
+- See `doc/plans/market_screener.md` for the analysis and the view.
+
 ## Implementation Requirements
 
 - HTTP client wrapper for all endpoints
-- Response caching (prices change less frequently than fundamentals)
+- Response caching (fundamentals change less frequently than prices)
 - Error handling for API unavailability
 - Rate limiting consideration
 
@@ -258,5 +303,6 @@ runs `sync_rates()` over every registered currency pair:
 - **Endpoints**: `/api/v1/market/health`, `/api/v1/market/{symbol}`, `/api/v1/market/{symbol}/price`, `/api/v1/market/{symbol}/{field}`
 - **Currency sync**: `POST /api/v1/currencies/sync` — dynamically generates all currency pair combinations and upserts OHLCV close values
 - **Macro**: symbol `^IRX` (13-week T-bill yield) is fetched as the USA `policy_rate` proxy, stored as a macro series (`doc/datasources/macro.md`)
+- **Market screener**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/market_screener.md`)
 - **Tests**: Unit tests in `tests/test_market_api_client.py`
 - **Required by**: Analytics Engine, Portfolio Valuation, Currency Sync, Macro pipeline

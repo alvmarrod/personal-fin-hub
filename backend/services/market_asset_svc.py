@@ -116,5 +116,6 @@ def delete(market_code: str) -> None:
         raise MarketAssetNotFound(f"Market asset '{market_code}' not found")
     if queries.market_asset_has_dependents(conn, market_code):
         raise MarketAssetHasDependents(f"Market asset '{market_code}' has portfolio assets or prices referencing it")
+    queries.delete_market_fundamentals(conn, market_code)
     queries.delete_market_asset(conn, market_code)
     conn.commit()
