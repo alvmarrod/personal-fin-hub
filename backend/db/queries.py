@@ -556,6 +556,42 @@ def get_all_market_assets(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def get_market_fundamentals(conn: sqlite3.Connection, market_code: str) -> dict | None:
+    row = conn.execute(
+        "SELECT market_code, fetched_at, provider, payload FROM market_fundamentals WHERE market_code = ?",
+        (market_code,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def list_market_fundamentals(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT market_code, fetched_at, provider, payload FROM market_fundamentals").fetchall()
+    return [dict(r) for r in rows]
+
+
+def upsert_market_fundamentals(
+    conn: sqlite3.Connection,
+    market_code: str,
+    fetched_at: str,
+    payload: str,
+    provider: str = "market-api",
+) -> None:
+    conn.execute(
+        """INSERT INTO market_fundamentals (market_code, fetched_at, provider, payload)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(market_code) DO UPDATE SET
+             fetched_at = excluded.fetched_at,
+             provider = excluded.provider,
+             payload = excluded.payload""",
+        (market_code, fetched_at, provider, payload),
+    )
+
+
+def delete_market_fundamentals(conn: sqlite3.Connection, market_code: str) -> int:
+    cursor = conn.execute("DELETE FROM market_fundamentals WHERE market_code = ?", (market_code,))
+    return cursor.rowcount
+
+
 def update_market_asset(
     conn: sqlite3.Connection,
     market_code: str,

@@ -1,6 +1,6 @@
 # View: Market Screener (`/screener`)
 
-**Status**: planned.
+**Status**: implemented (BE 0.39.0 / FE 0.45.0).
 **Source** (planned): `frontend/src/routes/screener/+page.svelte`,
 `lib/components/modals/StockAnalysisModal.svelte`,
 `lib/components/Sparkline.svelte`.
@@ -20,7 +20,7 @@ Market Screener                              [Refresh fundamentals]  Native curr
 [ Search ] [ Type: All ] [ Held only ] [ Analysed only ] [ Verdict: All ]
 
 Ticker / Name      Type   Held  Price   Fair value  Margin   P/E   ROE    Score  Trend    Verdict
-AAPL  Apple Inc.   STOCK  Held  250.00  280.00      +10.7%   30    150%   6/8    Growing  Good
+AAPL  Apple Inc.   STOCK  Held  250.00  280.00      +10.7%   30    150%   5/8    Growing  Good
 MSFT  Microsoft    STOCK  -     420.00  450.00      +6.7%    35    30%    5/8    Stable   Fair
 VOO   Vanguard     ETF    Held  --      --          --       --    --     --     --       Not analysed
 ```
@@ -102,7 +102,7 @@ Price 120.00   Fair value 142.50   Margin of safety +15.8%
 | Growth > 0             8.0% / 10.0%  Pass                  |
 | Margin of safety >= 25% 15.8%  Fail                        |
 | Forward P/E <= 20      18.0    Pass                        |
-| Score 7 / 8 · Good                                        |
+| Score 7 / 8 · Strong                                      |
 +-----------------------------------------------------------+
 
 +-- Five-year trends ---------------------------------------+

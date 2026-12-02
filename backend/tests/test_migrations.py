@@ -22,9 +22,9 @@ class TestMigrationRunner(unittest.TestCase):
 
         _run_migrations(self.conn)
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 35)
+        self.assertEqual(len(applied), 36)
         self.assertEqual(applied[0], "001_purchase_date")
-        self.assertEqual(applied[-1], "035_retirement_scenarios")
+        self.assertEqual(applied[-1], "036_market_fundamentals")
 
     def test_bootstrap_is_idempotent(self):
         from db.connection import _run_migrations
@@ -32,14 +32,14 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
         _run_migrations(self.conn)
         count = self.conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(count, 35)
+        self.assertEqual(count, 36)
 
     def test_run_migrations_reports_applied_versions(self):
         from db.connection import _run_migrations
 
         applied = _run_migrations(self.conn)
-        self.assertEqual(len(applied), 35)
-        self.assertEqual(applied[-1], "035_retirement_scenarios")
+        self.assertEqual(len(applied), 36)
+        self.assertEqual(applied[-1], "036_market_fundamentals")
 
         applied_again = _run_migrations(self.conn)
         self.assertEqual(applied_again, [])
@@ -64,8 +64,8 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
 
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 35)
-        self.assertEqual(applied[-1], "035_retirement_scenarios")
+        self.assertEqual(len(applied), 36)
+        self.assertEqual(applied[-1], "036_market_fundamentals")
 
     def test_020_converts_mixed_rows_during_bootstrap(self):
         from db.connection import _run_migrations
@@ -1930,4 +1930,36 @@ class TestRetirementMigration(unittest.TestCase):
             self.conn.execute(
                 "INSERT INTO retirement_scenarios (profile_id, name, mode, retirement_age, annual_return) "
                 "VALUES (1, 'Early', 'save_to_capital', 60, 5.0)"
+            )
+
+
+class TestMarketFundamentalsMigration(unittest.TestCase):
+    """Migration 036: global fundamentals cache."""
+
+    MODULE = "db.migrations.036_market_fundamentals"
+
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA_PATH.read_text())
+
+    def tearDown(self):
+        self.conn.close()
+
+    def test_verify_true_on_the_current_schema(self):
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        self.assertTrue(mod.verify(self.conn))
+
+    def test_one_row_per_market_code(self):
+        self.conn.execute(
+            "INSERT INTO market_assets (market_code, asset_type, currency_code) VALUES ('AAPL', 'STOCK', 'USD')"
+        )
+        self.conn.execute(
+            "INSERT INTO market_fundamentals (market_code, fetched_at, payload) VALUES ('AAPL', '2026-12-02', '{}')"
+        )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute(
+                "INSERT INTO market_fundamentals (market_code, fetched_at, payload) VALUES ('AAPL', '2026-12-03', '{}')"
             )

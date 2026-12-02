@@ -2,6 +2,13 @@
 
 All notable changes to the backend service.
 
+## [0.39.0] — 2026-12-02
+
+### Added
+
+- **Market screener**: `GET /market/screener` and `GET /market/screener/{market_code}` analyse every market asset in the watchlist. The per-stock analysis derives a Graham/Buffett fair value, an eight-criterion quality checklist and five-year trends for revenue, net income, free cash flow, net margin and ROE. Non-stock assets are listed but not analysed.
+- **Fundamentals cache**: `POST /market/sync-fundamentals` fetches one full symbol payload per stock, paced at 2 seconds, with a 7-day freshness skip, single-flight and the circuit breaker. The global `market_fundamentals` table (migration `036_market_fundamentals`) stores the raw payload. The analysis is always derived on request.
+
 ## [0.38.0] — 2026-12-02
 
 ### Added

@@ -420,10 +420,10 @@ All retirement tasks are done.
 | ID | Task | Depends on | Status |
 |----|------|-----------|--------|
 | B21 | Design docs (plan, UC-64 to UC-66, calculations, view spec) | — | ✅ |
-| B22 | Schema + migration `036_market_fundamentals` + fundamentals sync | B21 | ⬜ |
-| B23 | Screener analysis, fair value, checklist, trends and API | B22 | ⬜ |
-| B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ⬜ |
-| B25 | Docs status, changelogs, version bumps and full suites | B24 | ⬜ |
+| B22 | Schema + migration `036_market_fundamentals` + fundamentals sync | B21 | ✅ |
+| B23 | Screener analysis, fair value, checklist, trends and API | B22 | ✅ |
+| B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ✅ |
+| B25 | Docs status, changelogs, version bumps and full suites | B24 | ✅ |
 
 Critical path: **B21 → B22 → B23 → B24 → B25**.
 
@@ -442,7 +442,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### B22 · Schema and Fundamentals Sync
 
-**Status**: ⬜ · **Depends on**: B21
+**Status**: ✅ · **Depends on**: B21
 
 ### Deliverables
 
@@ -454,7 +454,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### B23 · Screener Analysis and API
 
-**Status**: ⬜ · **Depends on**: B22
+**Status**: ✅ · **Depends on**: B22
 
 ### Deliverables
 
@@ -466,7 +466,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### B24 · Screener View
 
-**Status**: ⬜ · **Depends on**: B23
+**Status**: ✅ · **Depends on**: B23
 
 ### Deliverables
 
@@ -479,7 +479,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### B25 · Docs, Release and Suites
 
-**Status**: ⬜ · **Depends on**: B24
+**Status**: ✅ · **Depends on**: B24
 
 ### Deliverables
 
@@ -487,3 +487,5 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 - View, API, database, datasource and calculation inventory updates.
 - BE `0.39.0` / FE `0.45.0` changelog entries.
 - Full backend and frontend suites, lint, type checks, build and E2E.
+
+All market screener tasks are done.

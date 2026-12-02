@@ -8,6 +8,7 @@ const pages = [
   { path: '/performance', title: 'Performance' },
   { path: '/investment-market-cycle', title: 'Investment Market Cycle' },
   { path: '/retirement', title: 'Retirement' },
+  { path: '/screener', title: 'Market Screener' },
   { path: '/income', title: 'Income' },
   { path: '/cash-flow', title: 'Cash Flow' },
   { path: '/dividends', title: 'Dividends' },

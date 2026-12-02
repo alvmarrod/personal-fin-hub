@@ -1,6 +1,6 @@
 # Plan — Market Screener
 
-**Status**: design (planned).
+**Status**: implemented (BE 0.39.0 / FE 0.45.0).
 **Source** (planned): `backend/services/fundamentals_sync_svc.py`,
 `backend/services/screener_svc.py`, `backend/routes/market.py`,
 `frontend/src/routes/screener/+page.svelte`.
@@ -264,8 +264,8 @@ cagr = (last / first)^(1 / (n - 1)) - 1
 - `growing`: CAGR >= +5%.
 - `declining`: CAGR <= -5%.
 - `stable`: between the two.
-- `volatile`: the series changes sign, or has two or more year-over-year
-  declines.
+- `volatile`: the series changes sign, or has at least two rises and two falls
+  (a choppy series).
 
 For net margin and ROE:
 
@@ -276,7 +276,7 @@ change_pp = last_pp - first_pp
 - `improving`: >= +2 pp.
 - `deteriorating`: <= -2 pp.
 - `stable`: between the two.
-- `volatile`: the range (max minus min) is wider than 10 pp.
+- `volatile`: at least two rises and two falls (a choppy series).
 
 **Overall business trend**:
 
@@ -411,7 +411,7 @@ Market Screener                              [Refresh fundamentals]  Native curr
 [ Search ] [ Type: All ] [ Held only ] [ Analysed only ] [ Verdict: All ]
 
 Ticker / Name      Type   Held  Price   Fair value  Margin  P/E  ROE   Score  Trend    Verdict
-AAPL Apple Inc.    STOCK  Held  250.00  280.00      +10.7%  30   150%  6/8    Growing  Good
+AAPL Apple Inc.    STOCK  Held  250.00  280.00      +10.7%  30   150%  5/8    Growing  Good
 ...
 ```
 

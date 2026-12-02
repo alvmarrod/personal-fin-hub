@@ -1,0 +1,660 @@
+"""Market screener analysis.
+
+Reads the cached fundamentals payload and derives the fair value, the
+Buffett-style checklist and the five-year trends. The service never writes.
+"""
+
+import json
+import math
+from datetime import UTC, datetime, timedelta
+
+from db import queries
+from db.analytics_queries import get_latest_prices
+from db.connection import get_db
+from models import (
+    BuffettCriterion,
+    ScreenerCounts,
+    ScreenerItem,
+    ScreenerResponse,
+    StockAnalysis,
+    StockFundamentals,
+    StockTrends,
+    TrendSeries,
+)
+
+STALE_HOURS = 168.0
+
+
+class ScreenerError(Exception):
+    """Base class for screener failures."""
+
+
+class ScreenerNotFound(ScreenerError):
+    pass
+
+
+def _finite(value) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _pct(value) -> float | None:
+    number = _finite(value)
+    return number * 100 if number is not None else None
+
+
+def _r(value: float | None) -> float | None:
+    return round(value + 0.0, 2) if value is not None and math.isfinite(value) else None
+
+
+def _parse_ts(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        return dt
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_stale(fetched_at: str | None) -> bool:
+    dt = _parse_ts(fetched_at)
+    if dt is None:
+        return False
+    return dt < datetime.now(UTC) - timedelta(hours=STALE_HOURS)
+
+
+def _load_payload(row: dict | None) -> dict:
+    if not row:
+        return {}
+    try:
+        data = json.loads(row["payload"])
+    except (TypeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _row(block, keys: tuple[str, ...]) -> dict:
+    if not isinstance(block, dict):
+        return {}
+    for key in keys:
+        row = block.get(key)
+        if isinstance(row, dict) and row:
+            return row
+    return {}
+
+
+def _series(block, keys: tuple[str, ...], years: list[str]) -> list[float | None]:
+    row = _row(block, keys)
+    return [_finite(row.get(year)) for year in years]
+
+
+def _latest(row: dict) -> float | None:
+    if not isinstance(row, dict) or not row:
+        return None
+    for key in sorted(row, reverse=True):
+        value = _finite(row[key])
+        if value is not None:
+            return value
+    return None
+
+
+def _years(*blocks) -> list[str]:
+    dates: set[str] = set()
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        for row in block.values():
+            if isinstance(row, dict):
+                dates.update(key for key in row if isinstance(key, str) and len(key) >= 10)
+    return sorted(dates)[-5:]
+
+
+def _fcf_series(cashflow, years: list[str]) -> list[float | None]:
+    direct = _row(cashflow, ("Free Cash Flow",))
+    operating = _row(cashflow, ("Operating Cash Flow",))
+    capex_row = _row(cashflow, ("Capital Expenditure",))
+    values = []
+    for year in years:
+        value = _finite(direct.get(year))
+        if value is None:
+            ocf = _finite(operating.get(year))
+            capex = _finite(capex_row.get(year))
+            if ocf is not None and capex is not None:
+                value = ocf - abs(capex)
+        values.append(value)
+    return values
+
+
+def _ratio(numerators: list[float | None], denominators: list[float | None]) -> list[float | None]:
+    result: list[float | None] = []
+    for numerator, denominator in zip(numerators, denominators, strict=False):
+        if numerator is None or denominator in (None, 0):
+            result.append(None)
+        else:
+            result.append(numerator / denominator * 100)
+    return result
+
+
+def _trend_amount(values: list[float | None]) -> TrendSeries:
+    clean = [value for value in values if value is not None]
+    rounded = [_r(value) for value in values]
+    if len(clean) < 3:
+        return TrendSeries(values=rounded, verdict="insufficient", unit="amount")
+
+    sign_change = any(value > 0 for value in clean) and any(value < 0 for value in clean)
+    changes = [right - left for left, right in zip(clean, clean[1:], strict=False)]
+    rises = sum(1 for change in changes if change > 0)
+    falls = sum(1 for change in changes if change < 0)
+    if sign_change or (rises >= 2 and falls >= 2):
+        return TrendSeries(values=rounded, verdict="volatile", unit="amount")
+
+    first, last = clean[0], clean[-1]
+    if first > 0 and last > 0:
+        change = ((last / first) ** (1 / (len(clean) - 1)) - 1) * 100
+    elif first != 0:
+        change = (last - first) / abs(first) * 100
+    else:
+        change = None
+
+    if change is None:
+        verdict = "insufficient"
+    elif change >= 5:
+        verdict = "growing"
+    elif change <= -5:
+        verdict = "declining"
+    else:
+        verdict = "stable"
+    return TrendSeries(values=rounded, change_pct=_r(change), verdict=verdict, unit="amount")
+
+
+def _trend_pct(values: list[float | None]) -> TrendSeries:
+    clean = [value for value in values if value is not None]
+    rounded = [_r(value) for value in values]
+    if len(clean) < 3:
+        return TrendSeries(values=rounded, verdict="insufficient", unit="pct")
+
+    changes = [right - left for left, right in zip(clean, clean[1:], strict=False)]
+    rises = sum(1 for change in changes if change > 0)
+    falls = sum(1 for change in changes if change < 0)
+    if rises >= 2 and falls >= 2:
+        return TrendSeries(values=rounded, verdict="volatile", unit="pct")
+
+    change = clean[-1] - clean[0]
+    if change >= 2:
+        verdict = "improving"
+    elif change <= -2:
+        verdict = "deteriorating"
+    else:
+        verdict = "stable"
+    return TrendSeries(values=rounded, change_pp=_r(change), verdict=verdict, unit="pct")
+
+
+def _overall_trend(metrics: dict[str, TrendSeries]) -> str:
+    revenue = metrics["revenue"]
+    net_income = metrics["net_income"]
+    free_cashflow = metrics["free_cashflow"]
+    margin = metrics["net_margin"]
+    roe = metrics["roe"]
+    core = (revenue, net_income, free_cashflow)
+    if any(item.verdict == "insufficient" for item in core):
+        return "insufficient"
+
+    if (
+        all(item.verdict == "growing" for item in core)
+        and margin.verdict in ("stable", "improving")
+        and roe.verdict in ("stable", "improving")
+    ):
+        return "growing"
+
+    if (
+        any(item.verdict == "declining" for item in core)
+        or margin.verdict == "deteriorating"
+        or roe.verdict == "deteriorating"
+    ):
+        return "deteriorating"
+
+    if (
+        all(item.verdict in ("stable", "growing") for item in core)
+        and margin.verdict in ("stable", "improving")
+        and roe.verdict in ("stable", "improving")
+    ):
+        return "stable"
+
+    return "mixed"
+
+
+def _ttm_dividends(dividends) -> float | None:
+    if not isinstance(dividends, dict) or not dividends:
+        return None
+    dates = sorted(key for key in dividends if isinstance(key, str))
+    if not dates:
+        return None
+    try:
+        latest = datetime.fromisoformat(dates[-1][:10])
+    except ValueError:
+        return None
+    cutoff = latest - timedelta(days=365)
+    total = 0.0
+    found = False
+    for key in dates:
+        try:
+            when = datetime.fromisoformat(key[:10])
+        except ValueError:
+            continue
+        if when < cutoff:
+            continue
+        value = _finite(dividends[key])
+        if value is not None:
+            total += value
+            found = True
+    return total if found else None
+
+
+def _debt_to_equity(info: dict, balance_sheet) -> float | None:
+    direct = _finite(info.get("debtToEquity"))
+    if direct is not None:
+        return _r(direct)
+    total_debt = _latest(_row(balance_sheet, ("Total Debt",)))
+    equity = _latest(_row(balance_sheet, ("Stockholders Equity", "Total Stockholder Equity")))
+    if total_debt is None or equity in (None, 0):
+        return None
+    return _r(total_debt / equity * 100)
+
+
+def _roic(info: dict, financials, balance_sheet) -> float | None:
+    operating_income = _latest(_row(financials, ("Operating Income",)))
+    if operating_income is None:
+        operating_income = _finite(info.get("operatingIncome"))
+    if operating_income is None:
+        return None
+
+    tax_provision = _latest(_row(financials, ("Tax Provision",)))
+    pretax = _latest(_row(financials, ("Pretax Income",)))
+    tax_rate: float | None
+    if tax_provision is not None and pretax not in (None, 0):
+        tax_rate = tax_provision / pretax
+    else:
+        tax_rate = _finite(info.get("effectiveTaxRate"))
+    tax_rate = 0.25 if tax_rate is None else max(0.0, min(1.0, tax_rate))
+    nopat = operating_income * (1 - tax_rate)
+
+    invested = _latest(_row(balance_sheet, ("Invested Capital",)))
+    if invested is None:
+        total_debt = _finite(info.get("totalDebt"))
+        if total_debt is None:
+            total_debt = _latest(_row(balance_sheet, ("Total Debt",)))
+        equity = _latest(_row(balance_sheet, ("Stockholders Equity", "Total Stockholder Equity")))
+        cash = _finite(info.get("totalCash"))
+        if cash is None:
+            cash = _latest(_row(balance_sheet, ("Cash And Cash Equivalents",)))
+        if total_debt is not None and equity is not None and cash is not None:
+            invested = total_debt + equity - cash
+    if invested is None or invested <= 0:
+        return None
+    return _r(nopat / invested * 100)
+
+
+def _fundamentals(
+    info: dict,
+    price: float | None,
+    financials,
+    balance_sheet,
+    cashflow,
+    dividends,
+    years: list[str],
+    trends: dict[str, TrendSeries],
+) -> StockFundamentals:
+    trailing_eps = _finite(info.get("trailingEps")) or _finite(info.get("epsTrailingTwelveMonths"))
+    ttm_dividends = _ttm_dividends(dividends)
+    dividend_yield = None
+    if price:
+        dividend_yield = _r((ttm_dividends or 0.0) / price * 100)
+
+    payout = _pct(info.get("payoutRatio"))
+    if payout is None and trailing_eps and trailing_eps > 0 and ttm_dividends is not None:
+        payout = _r(ttm_dividends / trailing_eps * 100)
+
+    fcf = _finite(info.get("freeCashflow"))
+    if fcf is None:
+        fcf = _latest(_row(cashflow, ("Free Cash Flow",)))
+
+    roe = None
+    if trends["roe"].values:
+        roe = next((value for value in reversed(trends["roe"].values) if value is not None), None)
+    if roe is None:
+        roe = _pct(info.get("returnOnEquity"))
+
+    pe = _finite(info.get("trailingPE"))
+    if pe is None and price and trailing_eps and trailing_eps > 0:
+        pe = price / trailing_eps
+
+    target = _finite(info.get("targetMeanPrice"))
+    target_upside = None
+    if target is not None and price:
+        target_upside = _r((target - price) / price * 100)
+
+    return StockFundamentals(
+        market_cap=_finite(info.get("marketCap")),
+        pe=_r(pe),
+        forward_pe=_r(_finite(info.get("forwardPE"))),
+        pb=_r(_finite(info.get("priceToBook"))),
+        roe_pct=_r(roe),
+        roic_pct=_roic(info, financials, balance_sheet),
+        debt_to_equity_pct=_debt_to_equity(info, balance_sheet),
+        profit_margin_pct=_pct(info.get("profitMargins")),
+        revenue_growth_pct=_pct(info.get("revenueGrowth")),
+        earnings_growth_pct=_pct(info.get("earningsGrowth")),
+        free_cashflow=_r(fcf),
+        dividend_yield_pct=dividend_yield,
+        payout_ratio_pct=payout,
+        beta=_r(_finite(info.get("beta"))),
+        week52_low=_r(_finite(info.get("fiftyTwoWeekLow"))),
+        week52_high=_r(_finite(info.get("fiftyTwoWeekHigh"))),
+        analyst_target=_r(target),
+        target_upside_pct=target_upside,
+        recommendation=info.get("recommendationKey"),
+    )
+
+
+def _criteria(
+    fundamentals: StockFundamentals,
+    margin_of_safety_pct: float | None,
+) -> list[BuffettCriterion]:
+    roe = fundamentals.roe_pct
+    roic = fundamentals.roic_pct
+    debt = fundamentals.debt_to_equity_pct
+    margin = fundamentals.profit_margin_pct
+    fcf = fundamentals.free_cashflow
+    revenue_growth = fundamentals.revenue_growth_pct
+    earnings_growth = fundamentals.earnings_growth_pct
+    forward_pe = fundamentals.forward_pe
+
+    growth_available = revenue_growth is not None and earnings_growth is not None
+    growth_passed = None
+    if revenue_growth is not None and earnings_growth is not None:
+        growth_passed = revenue_growth > 0 and earnings_growth > 0
+
+    return [
+        BuffettCriterion(
+            key="roe",
+            value=roe,
+            threshold=15,
+            unit="pct",
+            available=roe is not None,
+            passed=roe >= 15 if roe is not None else None,
+        ),
+        BuffettCriterion(
+            key="roic",
+            value=roic,
+            threshold=12,
+            unit="pct",
+            available=roic is not None,
+            passed=roic >= 12 if roic is not None else None,
+        ),
+        BuffettCriterion(
+            key="debt_to_equity",
+            value=debt,
+            threshold=50,
+            unit="pct",
+            available=debt is not None,
+            passed=debt <= 50 if debt is not None else None,
+        ),
+        BuffettCriterion(
+            key="profit_margin",
+            value=margin,
+            threshold=10,
+            unit="pct",
+            available=margin is not None,
+            passed=margin >= 10 if margin is not None else None,
+        ),
+        BuffettCriterion(
+            key="free_cashflow",
+            value=fcf,
+            threshold=0,
+            unit="amount",
+            available=fcf is not None,
+            passed=fcf > 0 if fcf is not None else None,
+        ),
+        BuffettCriterion(
+            key="growth",
+            value=revenue_growth,
+            secondary=earnings_growth if growth_available else None,
+            threshold=0,
+            unit="pct",
+            available=growth_available,
+            passed=growth_passed,
+        ),
+        BuffettCriterion(
+            key="margin_of_safety",
+            value=margin_of_safety_pct,
+            threshold=25,
+            unit="pct",
+            available=margin_of_safety_pct is not None,
+            passed=margin_of_safety_pct >= 25 if margin_of_safety_pct is not None else None,
+        ),
+        BuffettCriterion(
+            key="forward_pe",
+            value=forward_pe,
+            threshold=20,
+            unit="ratio",
+            available=forward_pe is not None,
+            passed=forward_pe <= 20 if forward_pe is not None else None,
+        ),
+    ]
+
+
+def _score(criteria: list[BuffettCriterion]) -> tuple[int | None, int | None, str]:
+    available = [criterion for criterion in criteria if criterion.available]
+    max_score = len(available) or None
+    passed = sum(1 for criterion in available if criterion.passed)
+    score = passed if max_score else None
+    if max_score is None or max_score < 4:
+        return score, max_score, "insufficient"
+    ratio = passed / max_score
+    if ratio >= 0.75:
+        verdict = "strong"
+    elif ratio >= 0.60:
+        verdict = "good"
+    elif ratio >= 0.40:
+        verdict = "fair"
+    else:
+        verdict = "weak"
+    return score, max_score, verdict
+
+
+def _analyse(payload: dict, price: float | None) -> dict:
+    raw_info = payload.get("info")
+    info = raw_info if isinstance(raw_info, dict) else {}
+    raw_financials = payload.get("financials")
+    financials = raw_financials if isinstance(raw_financials, dict) else {}
+    raw_balance_sheet = payload.get("balance_sheet")
+    balance_sheet = raw_balance_sheet if isinstance(raw_balance_sheet, dict) else {}
+    raw_cashflow = payload.get("cashflow")
+    cashflow = raw_cashflow if isinstance(raw_cashflow, dict) else {}
+    raw_dividends = payload.get("dividends")
+    dividends = raw_dividends if isinstance(raw_dividends, dict) else {}
+
+    years = _years(financials, balance_sheet, cashflow)
+    revenue = _series(financials, ("Total Revenue", "Operating Revenue"), years)
+    net_income = _series(
+        financials,
+        (
+            "Net Income",
+            "Net Income Common Stockholders",
+            "Net Income Applicable To Common Shares",
+        ),
+        years,
+    )
+    equity = _series(
+        balance_sheet,
+        ("Total Stockholder Equity", "Stockholders Equity"),
+        years,
+    )
+    free_cashflow = _fcf_series(cashflow, years)
+    net_margin = _ratio(net_income, revenue)
+    roe = _ratio(net_income, equity)
+
+    metrics = {
+        "revenue": _trend_amount(revenue),
+        "net_income": _trend_amount(net_income),
+        "free_cashflow": _trend_amount(free_cashflow),
+        "net_margin": _trend_pct(net_margin),
+        "roe": _trend_pct(roe),
+    }
+    trends = StockTrends(years=years, metrics=metrics, overall=_overall_trend(metrics))
+
+    trailing_eps = _finite(info.get("trailingEps")) or _finite(info.get("epsTrailingTwelveMonths"))
+    growth = _finite(info.get("earningsGrowth"))
+    fair_value = None
+    if trailing_eps is not None and trailing_eps > 0 and growth is not None and growth > 0:
+        fair_value = trailing_eps * (8.5 + 2 * growth * 100)
+    margin_of_safety = None
+    if fair_value and price is not None:
+        margin_of_safety = (fair_value - price) / fair_value * 100
+
+    fundamentals = _fundamentals(info, price, financials, balance_sheet, cashflow, dividends, years, metrics)
+    criteria = _criteria(fundamentals, margin_of_safety)
+    score, max_score, verdict = _score(criteria)
+
+    return {
+        "info": info,
+        "fair_value": _r(fair_value),
+        "margin_of_safety_pct": _r(margin_of_safety),
+        "trailing_eps": trailing_eps,
+        "earnings_growth": growth,
+        "fundamentals": fundamentals,
+        "criteria": criteria,
+        "trends": trends,
+        "checklist_score": score,
+        "checklist_max": max_score,
+        "checklist_verdict": verdict,
+    }
+
+
+def _held_codes(conn) -> set[str]:
+    from services.analytics_svc import get_holdings
+
+    return {holding.market_code for holding in get_holdings(conn) if holding.net_quantity > 0}
+
+
+def _item(asset: dict, price_row: dict | None, fundamentals_row: dict | None, held: bool) -> ScreenerItem:
+    payload = _load_payload(fundamentals_row) if fundamentals_row else {}
+    raw_info = payload.get("info")
+    info = raw_info if isinstance(raw_info, dict) else {}
+
+    price = _finite(price_row["price"]) if price_row else None
+    price_as_of = price_row["timestamp"] if price_row else None
+    price_source = "market-api" if price_row else "none"
+    if price is None:
+        price = _finite(info.get("currentPrice"))
+        if price is not None:
+            price_source = "fundamentals"
+            price_as_of = fundamentals_row["fetched_at"] if fundamentals_row else None
+
+    asset_type = asset["asset_type"]
+    has_fundamentals = bool(fundamentals_row) and asset_type == "STOCK"
+    common = {
+        "market_code": asset["market_code"],
+        "ticker": asset.get("ticker"),
+        "name": asset.get("name") or info.get("longName") or asset["market_code"],
+        "asset_type": asset_type,
+        "asset_class": asset.get("asset_class"),
+        "currency": asset.get("currency_code") or info.get("currency"),
+        "held": held,
+        "price": _r(price),
+        "price_as_of": price_as_of,
+        "price_source": price_source,
+        "has_fundamentals": has_fundamentals,
+        "fetched_at": fundamentals_row["fetched_at"] if fundamentals_row else None,
+        "stale": _is_stale(fundamentals_row["fetched_at"]) if fundamentals_row and has_fundamentals else False,
+    }
+    if not has_fundamentals:
+        return ScreenerItem(**common)
+
+    analysis = _analyse(payload, price)
+    return ScreenerItem(
+        **common,
+        fair_value=analysis["fair_value"],
+        margin_of_safety_pct=analysis["margin_of_safety_pct"],
+        pe=analysis["fundamentals"].pe,
+        roe_pct=analysis["fundamentals"].roe_pct,
+        checklist_score=analysis["checklist_score"],
+        checklist_max=analysis["checklist_max"],
+        checklist_verdict=analysis["checklist_verdict"],
+        trend=analysis["trends"].overall,
+    )
+
+
+def list_screener() -> ScreenerResponse:
+    conn = get_db()
+    assets = queries.get_all_market_assets(conn)
+    prices = {row["market_code"]: row for row in get_latest_prices(conn)}
+    fundamentals = {row["market_code"]: row for row in queries.list_market_fundamentals(conn)}
+    held = _held_codes(conn)
+
+    items = [
+        _item(
+            asset,
+            prices.get(asset["market_code"]),
+            fundamentals.get(asset["market_code"]),
+            asset["market_code"] in held,
+        )
+        for asset in assets
+    ]
+    items.sort(
+        key=lambda item: (
+            item.checklist_score is None,
+            -(item.checklist_score or 0),
+            -(item.margin_of_safety_pct or 0),
+            item.market_code,
+        )
+    )
+
+    counts = ScreenerCounts(
+        total=len(assets),
+        stocks=sum(1 for asset in assets if asset["asset_type"] == "STOCK"),
+        analysed=sum(1 for item in items if item.has_fundamentals),
+        stale=sum(1 for item in items if item.stale),
+    )
+    as_of = max((row["fetched_at"] for row in fundamentals.values()), default=None)
+    return ScreenerResponse(as_of=as_of, counts=counts, items=items)
+
+
+def get_analysis(market_code: str) -> StockAnalysis:
+    conn = get_db()
+    asset = queries.get_market_asset(conn, market_code)
+    if asset is None:
+        raise ScreenerNotFound(f"Market asset '{market_code}' not found")
+
+    price_row = next(
+        (row for row in get_latest_prices(conn) if row["market_code"] == market_code),
+        None,
+    )
+    fundamentals_row = queries.get_market_fundamentals(conn, market_code)
+    held = market_code in _held_codes(conn)
+    item = _item(asset, price_row, fundamentals_row, held)
+
+    if not item.has_fundamentals:
+        return StockAnalysis(**item.model_dump())
+
+    payload = _load_payload(fundamentals_row)
+    analysis = _analyse(payload, item.price)
+    info = analysis["info"]
+    return StockAnalysis(
+        **item.model_dump(),
+        sector=info.get("sector"),
+        industry=info.get("industry"),
+        long_name=info.get("longName"),
+        description=info.get("longBusinessSummary"),
+        fair_value_eps=_r(analysis["trailing_eps"]),
+        fair_value_growth_pct=_pct(analysis["earnings_growth"]),
+        fundamentals=analysis["fundamentals"],
+        criteria=analysis["criteria"],
+        trends=analysis["trends"],
+    )

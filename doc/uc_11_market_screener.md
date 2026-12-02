@@ -4,7 +4,7 @@ Fundamentals and valuation for the market-asset watchlist. The universe is every
 row in `market_assets`, held or watched. The analysis is read-only; the only
 stored data is the fundamentals cache.
 
-All use cases are planned. See `doc/plans/market_screener.md` for the full design
+All use cases are implemented (BE 0.39.0 / FE 0.45.0). See `doc/plans/market_screener.md` for the full design
 and `doc/calculations/finance.md` §19 for the formulas.
 
 > **Currency note**: per-share prices, fair values and fundamentals stay in the
@@ -15,7 +15,7 @@ and `doc/calculations/finance.md` §19 for the formulas.
 
 ## UC-64: View market screener
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.39.0 / FE 0.45.0).
 
 **Trigger**: The user opens `/screener`, or changes a filter or sort.
 
@@ -50,7 +50,7 @@ ratios, checklist score, trend and verdict).
 
 ## UC-65: Refresh market fundamentals
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.39.0 / FE 0.45.0).
 
 **Trigger**: The user clicks *Refresh fundamentals* on the page, or refreshes one
 asset in the detail modal.
@@ -89,7 +89,7 @@ asset in the detail modal.
 
 ## UC-66: Assess a stock
 
-**Status**: 📋 planned.
+**Status**: ✅ implemented (BE 0.39.0 / FE 0.45.0).
 
 **Trigger**: The user opens an asset row in the screener.
 

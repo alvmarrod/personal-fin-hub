@@ -37,6 +37,7 @@
         { href: '/dividends', labelKey: 'sidebar.dividends', icon: 'dividend' },
         { href: '/performance', labelKey: 'sidebar.performance', icon: 'performance' },
         { href: '/strategy', labelKey: 'sidebar.strategy', icon: 'strategy' },
+        { href: '/screener', labelKey: 'sidebar.screener', icon: 'screener' },
       ],
     },
     {
@@ -294,6 +295,12 @@
               <path d="M17.7 17.7l1.4 1.4"></path>
               <path d="M19.1 4.9l-1.4 1.4"></path>
               <path d="M6.3 17.7l-1.4 1.4"></path>
+            </svg>
+          {:else if icon === 'screener'}
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10" cy="10" r="6"></circle>
+              <line x1="14.5" y1="14.5" x2="21" y2="21"></line>
+              <path d="M7 11l2-2 2 1 2-3"></path>
             </svg>
           {:else if icon === 'backup'}
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -1100,8 +1100,8 @@ change_pp = last_pct - first_pct
 
 | Series | Growing / improving | Stable | Declining / deteriorating | Volatile |
 |---|---|---|---|---|
-| Revenue, net income, FCF | CAGR >= +5% | between -5% and +5% | CAGR <= -5% | sign change or two or more year-over-year declines |
-| Net margin, ROE | change >= +2 pp | between -2 and +2 pp | change <= -2 pp | range > 10 pp |
+| Revenue, net income, FCF | CAGR >= +5% | between -5% and +5% | CAGR <= -5% | sign change or at least two rises and two falls |
+| Net margin, ROE | change >= +2 pp | between -2 and +2 pp | change <= -2 pp | at least two rises and two falls |
 
 Fewer than three usable years gives `insufficient`.
 

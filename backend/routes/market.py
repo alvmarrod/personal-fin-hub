@@ -1,6 +1,8 @@
 from fastapi import APIRouter, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
+from models import FundamentalsSyncResult, ScreenerResponse, StockAnalysis
+from services import fundamentals_sync_svc, screener_svc
 from services.api_client import (
     MarketAPIError,
     MarketAPINotFound,
@@ -9,6 +11,41 @@ from services.api_client import (
 )
 
 router = APIRouter(prefix="/market", tags=["market"])
+
+
+@router.get("/screener", response_model=ScreenerResponse)
+async def get_screener():
+    """Fundamentals, fair value and trends for the market-asset watchlist."""
+    return screener_svc.list_screener()
+
+
+@router.get("/screener/{market_code}", response_model=StockAnalysis)
+async def get_screener_detail(market_code: str):
+    """Full analysis for one market asset."""
+    try:
+        return screener_svc.get_analysis(market_code)
+    except screener_svc.ScreenerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@router.post("/sync-fundamentals", response_model=FundamentalsSyncResult)
+async def sync_fundamentals(
+    full: bool = Query(False, description="Full refresh — ignore freshness skip"),
+    pace: float = Query(2.0, description="Seconds to sleep between symbol requests"),
+    max_age_hours: float = Query(168.0, description="Skip stocks fetched more recently than this"),
+    market_code: str | None = Query(None, description="Fetch one market asset only"),
+):
+    """Fetch and cache the fundamentals payload for stock market assets."""
+    try:
+        return await run_in_threadpool(
+            fundamentals_sync_svc.sync_fundamentals,
+            full=full,
+            pace=pace,
+            max_age_hours=max_age_hours,
+            market_code=market_code,
+        )
+    except fundamentals_sync_svc.FundamentalsNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
 
 
 @router.get("/health")

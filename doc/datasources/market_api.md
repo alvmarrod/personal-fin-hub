@@ -303,6 +303,6 @@ runs `sync_rates()` over every registered currency pair:
 - **Endpoints**: `/api/v1/market/health`, `/api/v1/market/{symbol}`, `/api/v1/market/{symbol}/price`, `/api/v1/market/{symbol}/{field}`
 - **Currency sync**: `POST /api/v1/currencies/sync` — dynamically generates all currency pair combinations and upserts OHLCV close values
 - **Macro**: symbol `^IRX` (13-week T-bill yield) is fetched as the USA `policy_rate` proxy, stored as a macro series (`doc/datasources/macro.md`)
-- **Planned market screener**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/market_screener.md`)
+- **Market screener**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/market_screener.md`)
 - **Tests**: Unit tests in `tests/test_market_api_client.py`
 - **Required by**: Analytics Engine, Portfolio Valuation, Currency Sync, Macro pipeline

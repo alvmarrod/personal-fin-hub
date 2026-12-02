@@ -183,6 +183,6 @@ Covers all implemented and planned operations. Each use case describes:
 
 | UC | Title | Status |
 |----|-------|--------|
-| UC-64 | View market screener | 📋 |
-| UC-65 | Refresh market fundamentals | 📋 |
-| UC-66 | Assess a stock | 📋 |
+| UC-64 | View market screener | ✅ |
+| UC-65 | Refresh market fundamentals | ✅ |
+| UC-66 | Assess a stock | ✅ |
