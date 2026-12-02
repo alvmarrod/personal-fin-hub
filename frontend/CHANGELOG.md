@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.43.0] — 2026-12-02
+
+### Added
+
+- **Debt simulation** (Add debt modal): the form now uses two columns. The right panel shows a stacked principal and interest chart for the whole schedule, plus three predictions: after one year, 50% of the principal paid with its ETA and interest, and 100% of the principal paid with its ETA and interest. Short debts use monthly bars and long debts use yearly bars. Amounts are masked in privacy mode.
+
 ## [0.42.1] — 2026-11-26
 
 ### Fixed

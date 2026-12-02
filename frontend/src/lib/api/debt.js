@@ -9,6 +9,7 @@ export const debtApi = {
     return api.get(`/debt${suffix ? `?${suffix}` : ''}`);
   },
   get: (id) => api.get(`/debt/${id}`),
+  simulate: (body) => api.post('/debt/simulate', body),
   create: (body) => api.post('/debt', body),
   update: (id, body) => api.put(`/debt/${id}`, body),
   remove: (id) => api.del(`/debt/${id}`),

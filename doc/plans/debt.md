@@ -1,6 +1,6 @@
 # Plan — Debt (Payable and Receivable)
 
-**Status**: implemented (BE 0.36.0 / FE 0.40.0).
+**Status**: implemented (BE 0.37.0 / FE 0.43.0).
 **Source**: `backend/services/debt_svc.py`, `backend/routes/debt.py`, `frontend/src/routes/debt/+page.svelte`.
 **Depends on**: `transactions`, `schedules`, `entities` (cash pockets), `currencies`. UC-58.
 
@@ -275,6 +275,7 @@ discarded with it.
 | `PUT` | `/debt/{id}/plan` | Import or replace future plan entries |
 | `GET` | `/debt/summary` | Totals by direction, next payments |
 | `GET` | `/debt/counterparties` | Distinct names for autocomplete |
+| `POST` | `/debt/simulate` | Project a draft debt without saving it |
 
 Money values in the payload are in the debt currency.
 
@@ -309,7 +310,10 @@ Modals:
 
 - **Create/edit**: direction, counterparty with autocomplete, description, currency,
   principal, start date, rate (0 allowed), term/maturity, installment mode, day count,
-  review period, payment cadence, cash movement (`pocket` + entity, or `none`).
+  review period, payment cadence, cash movement (`pocket` + entity, or `none`). The
+  create modal also shows a live simulation in its right column: stacked principal
+  and interest per period, plus the interest and principal after one year and the
+  ETA and interest at 50% and 100% of the principal.
 - **Payment**: date, amount, optional split (principal, interest, fees, insurance,
   other), principal-only toggle, notes.
 - **Change rate**: effective date, new rate, and whether to recalculate installments.

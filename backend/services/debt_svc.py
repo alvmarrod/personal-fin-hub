@@ -32,6 +32,7 @@ from models import (
     DebtRateBody,
     DebtResponse,
     DebtSettleBody,
+    DebtSimulation,
     DebtStatus,
     DebtSummary,
     DebtUpdate,
@@ -686,6 +687,37 @@ def cancel(debt_id: int, body: DebtCancelBody) -> DebtDetail:
     _stop_schedule(conn, debt_id)
     conn.commit()
     return get(debt_id)
+
+
+def simulate(body: DebtSimulation) -> list[dict]:
+    """Project a draft debt without saving it. Pure computation."""
+    debt = {
+        "principal": body.principal,
+        "start_date": body.start_date.isoformat(),
+        "term_months": body.term_months,
+        "maturity_date": body.maturity_date.isoformat() if body.maturity_date else None,
+        "installment_mode": body.installment_mode.value,
+        "installment_amount": body.installment_amount,
+        "principal_per_installment": body.principal_per_installment,
+        "day_count": body.day_count.value,
+        "rate_reset_mode": body.rate_reset_mode.value,
+        "status": DebtStatus.ACTIVE.value,
+    }
+    rates = [{"effective_from": body.start_date.isoformat(), "annual_rate": body.annual_rate}]
+    balance = float(body.principal)
+    entries = []
+    for row in _project(debt, rates, []):
+        balance = max(0.0, balance - float(row["principal"]))
+        entries.append(
+            {
+                "due_date": row["due_date"],
+                "payment_amount": _r(float(row["payment"])),
+                "principal_amount": _r(float(row["principal"])),
+                "interest_amount": _r(float(row["interest"])),
+                "balance": _r(balance),
+            }
+        )
+    return entries
 
 
 def get_plan(debt_id: int) -> list[dict]:

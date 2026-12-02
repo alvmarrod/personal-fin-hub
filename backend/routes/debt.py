@@ -11,6 +11,8 @@ from models import (
     DebtRateBody,
     DebtResponse,
     DebtSettleBody,
+    DebtSimulation,
+    DebtSimulationEntry,
     DebtStatus,
     DebtSummary,
     DebtUpdate,
@@ -45,6 +47,11 @@ async def debt_summary(display_currency: str = Query(...)):
 @router.get("/counterparties", response_model=list[str])
 async def debt_counterparties():
     return debt_svc.counterparties()
+
+
+@router.post("/simulate", response_model=list[DebtSimulationEntry])
+async def simulate_debt(body: DebtSimulation):
+    return debt_svc.simulate(body)
 
 
 @router.post("", response_model=DebtDetail, status_code=201)

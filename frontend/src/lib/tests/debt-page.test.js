@@ -8,6 +8,7 @@ const { debtMock } = vi.hoisted(() => ({
     list: vi.fn(),
     summary: vi.fn(),
     get: vi.fn(),
+    simulate: vi.fn(),
     counterparties: vi.fn(),
   },
 }));
@@ -78,6 +79,7 @@ describe('Debt page', () => {
     debtMock.list.mockResolvedValue([DEBT]);
     debtMock.summary.mockResolvedValue(SUMMARY);
     debtMock.get.mockResolvedValue({ ...DEBT, rates: [], payments: [], plan: [] });
+    debtMock.simulate.mockResolvedValue([]);
     debtMock.counterparties.mockResolvedValue(['Bank']);
   });
 
@@ -109,5 +111,21 @@ describe('Debt page', () => {
     await fireEvent.click(await screen.findByText('Bank'));
 
     await waitFor(() => expect(debtMock.get).toHaveBeenCalledWith(1));
+  });
+
+  it('shows the simulation only when adding a debt', async () => {
+    render(Page);
+    await screen.findByText('Bank');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Add debt' }));
+    expect(await screen.findByText('Payment simulation')).toBeTruthy();
+    cleanup();
+
+    render(Page);
+    await screen.findByText('Bank');
+    await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    await screen.findByText('Edit debt');
+    expect(screen.queryByText('Payment simulation')).toBeNull();
   });
 });

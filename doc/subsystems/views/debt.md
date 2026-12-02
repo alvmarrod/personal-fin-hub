@@ -50,6 +50,13 @@ Ana            Owed to me    4,500 €     0%     —             60%        Act
   optional cash movement at start (pocket + entity, or none), and the optional
   recurring payment (periodicity, entity, first date). Currency, principal,
   start date and rate are locked once the debt exists.
+- **Simulation** (create only): the right column projects the draft debt with
+  the same engine as the saved debt. A stacked bar chart shows the principal and
+  interest per period: monthly up to 24 installments, yearly above. Below the
+  chart: interest and principal paid after one year, and the ETA and interest
+  paid when 50% and 100% of the principal are paid. A schedule that never reaches
+  a target shows "not reached in the projection". Amounts are masked in privacy
+  mode.
 - **Payment**: date, entity pocket, amount, a principal-only toggle, and an
   optional exact split (principal, interest, fees, insurance, other). Without a
   split the server pays interest first; the split must add up to the amount.

@@ -366,6 +366,42 @@ class DebtPlanImport(BaseModel):
         return self
 
 
+class DebtSimulation(BaseModel):
+    principal: float
+    start_date: date
+    annual_rate: float
+    term_months: int | None = None
+    maturity_date: date | None = None
+    installment_mode: InstallmentMode = InstallmentMode.MANUAL
+    installment_amount: float | None = None
+    principal_per_installment: float | None = None
+    day_count: DayCount = DayCount.MONTHLY
+    rate_reset_mode: RateResetMode = RateResetMode.RECALCULATE_INSTALLMENT
+
+    @model_validator(mode="after")
+    def _validate(self):
+        if self.principal <= 0:
+            raise ValueError("principal must be positive")
+        if not 0 <= self.annual_rate <= 100:
+            raise ValueError("annual_rate must be between 0 and 100")
+        if self.term_months is not None and self.term_months < 1:
+            raise ValueError("term_months must be positive")
+        if self.installment_mode == InstallmentMode.EQUAL_PRINCIPAL:
+            if not self.principal_per_installment or self.principal_per_installment <= 0:
+                raise ValueError("principal_per_installment is required for equal_principal")
+        if self.installment_amount is not None and self.installment_amount <= 0:
+            raise ValueError("installment_amount must be positive")
+        return self
+
+
+class DebtSimulationEntry(BaseModel):
+    due_date: date
+    payment_amount: float
+    principal_amount: float
+    interest_amount: float
+    balance: float
+
+
 class DebtCreate(BaseModel):
     direction: DebtDirection
     counterparty_name: str
