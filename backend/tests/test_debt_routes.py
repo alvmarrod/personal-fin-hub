@@ -116,3 +116,31 @@ class DebtRoutesTest(unittest.TestCase):
             resp = client.put("/api/v1/debt/1/plan", json={"entries": [entry]})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(import_plan.call_args.args[1].entries[0].payment_amount, 200.0)
+
+    def test_simulate(self):
+        rows = [
+            {
+                "due_date": "2026-02-01",
+                "payment_amount": 200.0,
+                "principal_amount": 150.0,
+                "interest_amount": 50.0,
+                "balance": 9850.0,
+            }
+        ]
+        body = {
+            "principal": 10000.0,
+            "start_date": "2026-01-01",
+            "annual_rate": 12.0,
+            "term_months": 12,
+            "installment_mode": "equal_payment",
+        }
+        with patch("routes.debt.debt_svc.simulate", return_value=rows) as simulate:
+            resp = client.post("/api/v1/debt/simulate", json=body)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()[0]["balance"], 9850.0)
+        self.assertEqual(simulate.call_args.args[0].principal, 10000.0)
+
+    def test_simulate_requires_a_positive_principal(self):
+        body = {"principal": 0, "start_date": "2026-01-01", "annual_rate": 12.0}
+        resp = client.post("/api/v1/debt/simulate", json=body)
+        self.assertEqual(resp.status_code, 422)

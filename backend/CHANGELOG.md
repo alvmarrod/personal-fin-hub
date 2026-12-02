@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.37.0] — 2026-12-02
+
+### Added
+
+- **`POST /debt/simulate`**: projects a draft debt from the principal, start date, rate, term, installment mode and day count without saving it. The response gives the monthly rows with the principal/interest split and the running balance. It reuses the debt engine, so the simulation matches the saved debt.
+
 ## [0.36.0] — 2026-11-21
 
 ### Added

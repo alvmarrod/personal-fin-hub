@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 from datetime import date
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from db.connection import ProfileScopedConnection
@@ -320,3 +321,48 @@ class TestDebtService(unittest.TestCase):
         self.assertEqual(summary.receivable, 500.0)
         self.assertEqual(summary.payable_count, 1)
         self.assertEqual(summary.receivable_count, 1)
+
+
+class TestDebtSimulation(unittest.TestCase):
+    def setUp(self):
+        from services import debt_svc
+
+        self.svc = debt_svc
+
+    def _body(self, **overrides):
+        from models import DebtSimulation
+
+        values: dict[str, Any] = {
+            "principal": 12000.0,
+            "start_date": date(2026, 1, 1),
+            "annual_rate": 12.0,
+            "term_months": 12,
+            "installment_mode": "equal_payment",
+            "day_count": "monthly",
+        }
+        values.update(overrides)
+        return DebtSimulation(**values)
+
+    def test_equal_payment_repays_the_principal(self):
+        rows = self.svc.simulate(self._body())
+        self.assertEqual(len(rows), 12)
+        self.assertAlmostEqual(sum(row["principal_amount"] for row in rows), 12000.0, places=2)
+        self.assertAlmostEqual(rows[0]["interest_amount"], 120.0, places=2)
+        self.assertAlmostEqual(rows[-1]["balance"], 0.0, places=2)
+
+    def test_zero_rate_is_all_principal(self):
+        rows = self.svc.simulate(self._body(annual_rate=0))
+        self.assertEqual(len(rows), 12)
+        self.assertAlmostEqual(sum(row["interest_amount"] for row in rows), 0.0)
+        self.assertAlmostEqual(rows[0]["principal_amount"], 1000.0, places=2)
+
+    def test_equal_principal_uses_the_fixed_amount(self):
+        rows = self.svc.simulate(self._body(installment_mode="equal_principal", principal_per_installment=1000.0))
+        self.assertEqual(len(rows), 12)
+        self.assertAlmostEqual(rows[0]["principal_amount"], 1000.0, places=2)
+
+    def test_rejects_a_non_positive_principal(self):
+        from models import DebtSimulation
+
+        with self.assertRaises(ValueError):
+            DebtSimulation(principal=0, start_date=date(2026, 1, 1), annual_rate=5)

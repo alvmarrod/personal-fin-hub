@@ -11,6 +11,7 @@
   import FormActions from '$lib/components/FormActions.svelte';
   import FormError from '$lib/components/FormError.svelte';
   import ModalForm from '$lib/components/ModalForm.svelte';
+  import DebtSimulation from './DebtSimulation.svelte';
 
   let { open = false, onclose, debt = null, onsaved } = $props();
 
@@ -207,104 +208,127 @@
   }
 </script>
 
-<Modal {open} {onclose} title={editing ? t('debt.editTitle') : t('debt.add')} size="md">
+<Modal {open} {onclose} title={editing ? t('debt.editTitle') : t('debt.add')} size="xl">
   <ModalForm>
-    <div class="grid">
-      <FormField label={t('debt.colDirection')}>
-        <Select bind:value={direction} options={[
-          { value: 'payable', label: t('debt.iOwe') },
-          { value: 'receivable', label: t('debt.owedToMe') },
-        ]} />
-      </FormField>
-      <FormField label={t('debt.counterparty')} required>
-        <input class="input" type="text" bind:value={counterparty} list="debt-counterparties" />
-        <datalist id="debt-counterparties">
-          {#each counterparties as name (name)}
-            <option value={name}></option>
-          {/each}
-        </datalist>
-      </FormField>
-      <FormField label={t('common.currency')}>
-        <Select bind:value={currency} options={currencyOptions} disabled={editing} />
-      </FormField>
-      <FormField label={t('debt.principal')} required>
-        <NumberInput bind:value={principal} min="0" step="0.01" disabled={editing} />
-      </FormField>
-      <FormField label={t('debt.startDate')}>
-        <input class="input" type="date" bind:value={startDate} disabled={editing} />
-      </FormField>
-      <FormField label={t('debt.annualRate')}>
-        <NumberInput bind:value={annualRate} min="0" max="100" step="0.01" disabled={editing} />
-      </FormField>
-      <FormField label={t('debt.termMonths')}>
-        <NumberInput bind:value={termMonths} min="1" step="1" />
-      </FormField>
-      <FormField label={t('debt.maturityDate')}>
-        <input class="input" type="date" bind:value={maturityDate} />
-      </FormField>
-      <FormField label={t('debt.installmentMode')}>
-        <Select bind:value={installmentMode} options={modeOptions} />
-      </FormField>
-      {#if installmentMode === 'equal_payment'}
-        <FormField label={t('debt.installmentAmount')}>
-          <NumberInput bind:value={installmentAmount} min="0" step="0.01" />
+    <div class="layout">
+      <div class="form-col">
+        <div class="grid">
+          <FormField label={t('debt.colDirection')}>
+            <Select bind:value={direction} options={[
+              { value: 'payable', label: t('debt.iOwe') },
+              { value: 'receivable', label: t('debt.owedToMe') },
+            ]} />
+          </FormField>
+          <FormField label={t('debt.counterparty')} required>
+            <input class="input" type="text" bind:value={counterparty} list="debt-counterparties" />
+            <datalist id="debt-counterparties">
+              {#each counterparties as name (name)}
+                <option value={name}></option>
+              {/each}
+            </datalist>
+          </FormField>
+          <FormField label={t('common.currency')}>
+            <Select bind:value={currency} options={currencyOptions} disabled={editing} />
+          </FormField>
+          <FormField label={t('debt.principal')} required>
+            <NumberInput bind:value={principal} min="0" step="0.01" disabled={editing} />
+          </FormField>
+          <FormField label={t('debt.startDate')}>
+            <input class="input" type="date" bind:value={startDate} disabled={editing} />
+          </FormField>
+          <FormField label={t('debt.annualRate')}>
+            <NumberInput bind:value={annualRate} min="0" max="100" step="0.01" disabled={editing} />
+          </FormField>
+          <FormField label={t('debt.termMonths')}>
+            <NumberInput bind:value={termMonths} min="1" step="1" />
+          </FormField>
+          <FormField label={t('debt.maturityDate')}>
+            <input class="input" type="date" bind:value={maturityDate} />
+          </FormField>
+          <FormField label={t('debt.installmentMode')}>
+            <Select bind:value={installmentMode} options={modeOptions} />
+          </FormField>
+          {#if installmentMode === 'equal_payment'}
+            <FormField label={t('debt.installmentAmount')}>
+              <NumberInput bind:value={installmentAmount} min="0" step="0.01" />
+            </FormField>
+          {:else if installmentMode === 'equal_principal'}
+            <FormField label={t('debt.principalPerInstallment')}>
+              <NumberInput bind:value={principalPerInstallment} min="0" step="0.01" />
+            </FormField>
+          {/if}
+          <FormField label={t('debt.dayCount')}>
+            <Select bind:value={dayCount} options={DAY_COUNTS} />
+          </FormField>
+          <FormField label={t('debt.resetMode')}>
+            <Select bind:value={resetMode} options={resetOptions} />
+          </FormField>
+          <FormField label={t('debt.reviewPeriod')}>
+            <Select bind:value={reviewPeriod} options={reviewOptions} />
+          </FormField>
+        </div>
+
+        <fieldset class="section">
+          <legend>{t('debt.cashMovement')}</legend>
+          <div class="grid">
+            <FormField label={t('debt.cashMode')}>
+              <Select bind:value={cashMode} options={[
+                { value: 'none', label: t('debt.cashModeNone') },
+                { value: 'pocket', label: t('debt.cashModePocket') },
+              ]} />
+            </FormField>
+            {#if cashMode === 'pocket'}
+              <FormField label={t('debt.cashEntity')}>
+                <Select bind:value={cashEntity} options={entityOptions} />
+              </FormField>
+              <FormField label={t('debt.cashDate')}>
+                <input class="input" type="date" bind:value={cashDate} />
+              </FormField>
+            {/if}
+          </div>
+        </fieldset>
+
+        <fieldset class="section">
+          <legend>{t('debt.paymentPlan')}</legend>
+          <div class="grid">
+            <FormField label={t('debt.paymentPeriodicity')}>
+              <Select bind:value={paymentPeriodicity} options={periodicityOptions} />
+            </FormField>
+            {#if paymentPeriodicity}
+              <FormField label={t('debt.paymentEntity')}>
+                <Select bind:value={paymentEntity} options={entityOptions} />
+              </FormField>
+              <FormField label={t('debt.firstPaymentDate')}>
+                <input class="input" type="date" bind:value={firstPaymentDate} />
+              </FormField>
+            {/if}
+          </div>
+        </fieldset>
+
+        <FormField label={t('common.notes')}>
+          <input class="input" type="text" bind:value={notes} />
         </FormField>
-      {:else if installmentMode === 'equal_principal'}
-        <FormField label={t('debt.principalPerInstallment')}>
-          <NumberInput bind:value={principalPerInstallment} min="0" step="0.01" />
-        </FormField>
+
+      </div>
+
+      {#if !editing}
+        <aside class="sim-col">
+          <DebtSimulation
+            principal={principal}
+            annualRate={annualRate}
+            startDate={startDate}
+            termMonths={termMonths}
+            maturityDate={maturityDate}
+            installmentMode={installmentMode}
+            installmentAmount={installmentAmount}
+            principalPerInstallment={principalPerInstallment}
+            dayCount={dayCount}
+            rateResetMode={resetMode}
+            currency={currency}
+          />
+        </aside>
       {/if}
-      <FormField label={t('debt.dayCount')}>
-        <Select bind:value={dayCount} options={DAY_COUNTS} />
-      </FormField>
-      <FormField label={t('debt.resetMode')}>
-        <Select bind:value={resetMode} options={resetOptions} />
-      </FormField>
-      <FormField label={t('debt.reviewPeriod')}>
-        <Select bind:value={reviewPeriod} options={reviewOptions} />
-      </FormField>
     </div>
-
-    <fieldset class="section">
-      <legend>{t('debt.cashMovement')}</legend>
-      <div class="grid">
-        <FormField label={t('debt.cashMode')}>
-          <Select bind:value={cashMode} options={[
-            { value: 'none', label: t('debt.cashModeNone') },
-            { value: 'pocket', label: t('debt.cashModePocket') },
-          ]} />
-        </FormField>
-        {#if cashMode === 'pocket'}
-          <FormField label={t('debt.cashEntity')}>
-            <Select bind:value={cashEntity} options={entityOptions} />
-          </FormField>
-          <FormField label={t('debt.cashDate')}>
-            <input class="input" type="date" bind:value={cashDate} />
-          </FormField>
-        {/if}
-      </div>
-    </fieldset>
-
-    <fieldset class="section">
-      <legend>{t('debt.paymentPlan')}</legend>
-      <div class="grid">
-        <FormField label={t('debt.paymentPeriodicity')}>
-          <Select bind:value={paymentPeriodicity} options={periodicityOptions} />
-        </FormField>
-        {#if paymentPeriodicity}
-          <FormField label={t('debt.paymentEntity')}>
-            <Select bind:value={paymentEntity} options={entityOptions} />
-          </FormField>
-          <FormField label={t('debt.firstPaymentDate')}>
-            <input class="input" type="date" bind:value={firstPaymentDate} />
-          </FormField>
-        {/if}
-      </div>
-    </fieldset>
-
-    <FormField label={t('common.notes')}>
-      <input class="input" type="text" bind:value={notes} />
-    </FormField>
 
     <FormError message={error} />
     <FormActions>
@@ -317,6 +341,23 @@
 </Modal>
 
 <style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .form-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .sim-col {
+    min-width: 0;
+    position: sticky;
+    top: 0;
+  }
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -343,6 +384,14 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     height: 40px;
+  }
+  @media (max-width: 900px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+    .sim-col {
+      position: static;
+    }
   }
   @media (max-width: 600px) {
     .grid {
