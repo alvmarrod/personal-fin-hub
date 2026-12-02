@@ -311,6 +311,7 @@ Income categories (`salary`, `other`, `dividends`, `interest`, `cashback`) rende
 | `/strategy` | Investment strategy (timeline, current drift) | Strategy |
 | `/debt` | Debt (payable and receivable) | Debt |
 | `/investment-market-cycle` | Investment Market Cycle | Market Cycle |
+| `/retirement` | Retirement simulation | Retirement |
 | `/tax` | Tax (taxable P&L per fiscal year) | Tax & Fiscal |
 | `/schedules` | Schedules | Phase 8 |
 | `/balance-snapshots` | Balances | Phase 8 |
@@ -332,7 +333,7 @@ Income categories (`salary`, `other`, `dividends`, `interest`, `cashback`) rende
 
 ### Sidebar
 
-- Grouped menu (Activity / Tracking / Investments / Analysis / Setup / System) driven by the routes table above. Dashboard sits directly under the brand, without a group header. **Tracking** holds Income and Debt. **System** holds Backups and Settings.
+- Grouped menu (Activity / Tracking / Investments / Analysis / Setup / System) driven by the routes table above. Dashboard sits directly under the brand, without a group header. **Tracking** holds Income and Debt. **Analysis** holds Investment Market Cycle, Retirement, Tax and Cash Flow. **System** holds Backups and Settings.
 - Each group header is a toggle. Groups start collapsed except the one that contains the current page; the choice is stored in `localStorage` (`sidebar_collapsed_v1`). Navigating into a collapsed group opens it. A collapsed header that contains the active page keeps the accent colour.
 - During a tutorial, only the group that holds the current step's sidebar target opens; the other groups are forced closed so the target stays reachable without scrolling. The user's stored state returns when the tutorial ends.
 - Compact sizing: width uses `clamp(180px, 12vw, 240px)` with tighter paddings/gaps in relative units; the menu is scrollable (`overflow-y: auto`) when entries exceed the viewport height.
@@ -443,6 +444,7 @@ Full per-view specifications live in `doc/subsystems/views/`, one file per view:
 | [views/strategy.md](views/strategy.md) | Investment strategy (`/strategy`) — target-set timeline, editor, current drift |
 | [views/debt.md](views/debt.md) | Debt (`/debt`) — payable and receivable debts, rates, payments, plan, settlement |
 | [views/investment_market_cycle.md](views/investment_market_cycle.md) | Investment Market Cycle (`/investment-market-cycle`) — circular state-machine diagram, scope selector, metric panel, entry signals |
+| [views/retirement.md](views/retirement.md) | Retirement (`/retirement`) — four-mode simulator, balance chart, saved scenarios |
 | [views/tax.md](views/tax.md) | Tax (`/tax`) + fiscal Settings sections — fiscal-year table, tax rates & rules CRUD |
 
 Other views are documented via their use cases (`doc/uc_*.md`); they can be promoted to their own `views/*.md` file when they need full-spec treatment.

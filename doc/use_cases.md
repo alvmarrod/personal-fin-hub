@@ -164,3 +164,15 @@ Covers all implemented and planned operations. Each use case describes:
 | UC-49 | Manage Tax Rates | ✅ |
 | UC-50 | View Tax Owed (per fiscal year) | ✅ |
 | UC-51 | Set Profile Default Ruleset | ✅ |
+
+### Tier 10 — Retirement Planning
+
+[→ uc_10_retirement.md](uc_10_retirement.md)
+
+| UC | Title | Status |
+|----|-------|--------|
+| UC-59 | Simulate income from capital | 📋 |
+| UC-60 | Simulate capital required for income | 📋 |
+| UC-61 | Simulate monthly saving to reach a target capital | 📋 |
+| UC-62 | Simulate monthly saving to reach a target income | 📋 |
+| UC-63 | Save and manage retirement scenarios | 📋 |

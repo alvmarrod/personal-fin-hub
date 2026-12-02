@@ -28,6 +28,7 @@
 | **Updates** | GET `/updates` | Public update-availability check against GitHub Releases (no profile required) |
 | **Strategy** | GET/POST `/strategy`, GET `/strategy/drift`, GET `/strategy/history`, PUT/DELETE `/strategy/{effective_from}` | Effective-dated target allocation over five policy buckets; profile-scoped. See `doc/subsystems/views/strategy.md` |
 | **Debt** | GET/POST `/debt`, GET/PUT/DELETE `/debt/{id}`, POST `/debt/{id}/payments`, DELETE `/debt/{id}/payments/{payment_id}`, POST `/debt/{id}/rates`, POST `/debt/{id}/settle`, POST `/debt/{id}/cancel`, GET/PUT `/debt/{id}/plan`, GET `/debt/summary`, GET `/debt/counterparties`, POST `/debt/simulate` | Payable and receivable debts with effective-dated rates, payments, an optional plan and early settlement. See `doc/subsystems/views/debt.md` |
+| **Retirement** | POST `/retirement/simulate`, GET/POST `/retirement/scenarios`, PUT/DELETE `/retirement/scenarios/{id}` | Four-mode retirement simulator in today's money, plus optional named scenarios (inputs only). See `doc/subsystems/views/retirement.md` |
 | **Backups** | GET `/backups`, GET `/backups/activity`, POST `/backups`, GET `/backups/{name}`, POST `/backups/inspect`, POST `/backups/{name}/inspect`, POST `/backups/restore`, POST `/backups/{name}/restore` | System-level, no profile required. See [backups.md](backups.md) |
 
 ## Profiles Endpoints

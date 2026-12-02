@@ -11,6 +11,7 @@ This document inventories every UI component across all views and maps it to its
 | ✅ | Correct and aligned with `calculations/finance.md` |
 | ❌ | Mismatch — implementation does not match the documented calculation |
 | ⚠️ | Not defined in `calculations/finance.md` — needs review or future definition |
+| 📋 | Planned — documented in `calculations/finance.md` §18, not implemented |
 
 ---
 
@@ -163,6 +164,25 @@ The metric and signal **values** come from the world/derived KPI layers (their
 mathematics is registered below); the engine adds the condition evaluation, the
 threshold, the trend direction, and the formula descriptor (`real_rate`,
 `slope_step`) that the view renders.
+
+---
+
+## Retirement (`/retirement`)
+
+Planned. All amounts are in today's money in the display currency. The engine
+is pure; the view stores only optional named scenario inputs. See
+`doc/plans/retirement.md` and UC-59 to UC-63.
+
+| Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
+|-----------|--------------|--------------------------------|--------|----------------------|
+| Selector | Mode tabs | Not defined — UI control | 📋 | Planned: four tabs that switch the input set. |
+| MetricCard | Monthly income / Required capital / Monthly contribution | §18.4 | 📋 | Planned: `retirement_svc.simulate()` returns the headline value. |
+| MetricCard | Capital at retirement | §18.2, §18.3 | 📋 | Planned: input echo or calculated value. |
+| MetricCard | Total contributed / Total withdrawn / Total growth | §18.2, §18.3 | 📋 | Planned: sums of the monthly schedule. |
+| LineChart | Balance over age | §18.2, §18.3 | 📋 | Planned: monthly schedule from the API, retirement marker. |
+| Warning | Savings already cover the target | §18.2 | 📋 | Planned: `C = 0` with the `savings_already_cover_target` warning. |
+| Warning | Contribution exceeds the desired income | §18.2 | 📋 | Planned: `contribution_exceeds_income` warning. |
+| Card | Saved scenarios | Not defined — input storage | 📋 | Planned: `GET/POST/PUT/DELETE /retirement/scenarios`. |
 
 ---
 

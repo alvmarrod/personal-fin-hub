@@ -2,7 +2,7 @@
 
 This document describes how financial values are computed throughout the system — portfolio, cash, cost basis, P&L, and tax. It serves as the authoritative reference for implementing or modifying any of this calculation logic.
 
-> **Scope**: this document covers the app's finance calculations (§1–§17). Macro/KPI mathematics lives in `doc/derived/macro.md`; the macro data pipeline is documented under `doc/datasources/` and `doc/kpis/`.
+> **Scope**: this document covers the app's finance calculations (§1–§18). Macro/KPI mathematics lives in `doc/derived/macro.md`; the macro data pipeline is documented under `doc/datasources/` and `doc/kpis/`.
 >
 > **Timezone note**: All date parameters ("date X") in this document are profile-tz calendar dates, resolved to UTC instants for database queries. The snapshot adjustment is placed at `ts − 1s` (UTC). The injection sentinel (§8) keeps its `23:59:59` placement in the profile timezone before UTC conversion. `now()` is the current UTC instant. See `doc/timezone_model.md`.
 
@@ -76,6 +76,14 @@ This document describes how financial values are computed throughout the system 
     - [17.11 Tax resolution](#1711-tax-resolution)
     - [17.12 Per-item detail](#1712-per-item-detail)
     - [17.13 Profile default ruleset](#1713-profile-default-ruleset)
+  - [18. Retirement Simulation](#18-retirement-simulation)
+    - [18.1 Conventions](#181-conventions)
+    - [18.2 Accumulation](#182-accumulation)
+    - [18.3 Retirement](#183-retirement)
+    - [18.4 Inversions and modes](#184-inversions-and-modes)
+    - [18.5 Zero return](#185-zero-return)
+    - [18.6 Worked examples](#186-worked-examples)
+    - [18.7 Not included](#187-not-included)
   - [Appendix: Calculations Not Currently Defined](#appendix-calculations-not-currently-defined)
 
 ---
@@ -851,6 +859,119 @@ Items are sorted by date within each fiscal year.
 
 **Read-time effective ruleset** (when computing P&L):
 The profile default does **not** override the `ruleset` request parameter. The effective ruleset resolves via `rule_for_locale` (`es → spain`, `ja → japan`, else `default`). Per-item `fiscal_rule = transaction.fiscal_rule or resolved_ruleset` (for both sells and dividends), so existing snapshots are never overwritten. The extended response echoes the profile default as `default_ruleset` for display; it does not participate in the computation.
+
+---
+
+## 18. Retirement Simulation
+
+The `/retirement` view answers four planning questions with one engine. The
+calculation is pure: it reads no portfolio data and writes no transactions.
+`doc/plans/retirement.md` defines the modes, the API, the saved scenarios and the
+view.
+
+### 18.1 Conventions
+
+- All amounts are in **today's money**. The annual return is a **real return**,
+  above inflation. The engine does not model inflation.
+- One annual return applies to both phases.
+- Compounding is monthly. The monthly rate is `i = (1 + r)^(1/12) - 1`, where
+  `r` is the annual real return as a decimal.
+- Cash flows happen at the end of the month. Each month applies growth to the
+  opening balance, then adds the contribution or subtracts the withdrawal.
+- Contributions and withdrawals are constant in real terms.
+- The engine keeps full precision. The UI rounds to two decimals.
+- Ages are whole years. The simulation has no dates and no timezone.
+
+| Symbol | Meaning |
+|---|---|
+| `A` | Current age, in years |
+| `R` | Retirement age, in years |
+| `L` | Life expectancy (age at death), in years |
+| `S0` | Current savings |
+| `K` | Capital at retirement |
+| `C` | Monthly contribution in the accumulation phase |
+| `W` | Monthly income in the retirement phase |
+| `r` | Annual real return, as a decimal |
+| `i` | Monthly rate |
+| `n` | Months in the accumulation phase |
+| `m` | Months in the retirement phase |
+
+### 18.2 Accumulation
+
+The accumulation phase runs from the current age to the retirement age:
+
+```text
+n = (R - A) * 12
+K = S0 * (1 + i)^n + C * (((1 + i)^n - 1) / i)
+```
+
+The contribution that reaches `K` is:
+
+```text
+C = (K - S0 * (1 + i)^n) * i / ((1 + i)^n - 1)
+```
+
+`C` is clamped at 0. If `S0 * (1 + i)^n >= K`, the current savings already reach
+the target and the result is `C = 0`.
+
+### 18.3 Retirement
+
+The retirement phase runs from the retirement age to the life expectancy:
+
+```text
+m = (L - R) * 12
+W = K * i / (1 - (1 + i)^-m)
+```
+
+The capital that funds a given monthly income is:
+
+```text
+K = W * (1 - (1 + i)^-m) / i
+```
+
+The balance reaches zero at the end of month `m`.
+
+### 18.4 Inversions and modes
+
+| Mode | Formula | Result |
+|---|---|---|
+| `income_from_capital` | `W = K * i / (1 - (1 + i)^-m)` | Monthly income |
+| `capital_for_income` | `K = W * (1 - (1 + i)^-m) / i` | Capital at retirement |
+| `save_to_capital` | `C = (K - S0 * (1 + i)^n) * i / ((1 + i)^n - 1)` | Monthly contribution |
+| `save_to_income` | `K` from `capital_for_income`, then `C` from `save_to_capital` | Capital and monthly contribution |
+
+### 18.5 Zero return
+
+A 0% annual return means the money is saved, not invested. `i = 0`, so the
+formulas reduce to:
+
+```text
+K = S0 + C * n
+C = (K - S0) / n
+W = K / m
+K = W * m
+```
+
+The engine uses these forms directly when `r = 0` to avoid a division by zero.
+
+### 18.6 Worked examples
+
+| Mode | Inputs | Result |
+|---|---|---|
+| `income_from_capital` | K = 500,000; R = 67; L = 90; r = 4% | W = **2,754.40/month** |
+| `capital_for_income` | W = 2,500; R = 67; L = 90; r = 4% | K = **453,818.65** |
+| `save_to_capital` | A = 35; R = 67; S0 = 50,000; K = 500,000; r = 5% | C = **283.25/month** |
+| `save_to_income` | A = 35; R = 67; L = 90; S0 = 50,000; W = 2,500; r = 5% | K = **413,848.92**; C = **190.02/month** |
+| `income_from_capital` | K = 500,000; R = 67; L = 90; r = 0% | W = **1,811.59/month** |
+
+### 18.7 Not included
+
+- Inflation and nominal values.
+- Taxes, fees and other costs.
+- Pension, social security and other retirement income.
+- Sequence-of-returns risk, Monte Carlo and historical return sequences.
+- An inheritance target at the end of the horizon.
+- Separate accumulation and retirement returns.
 
 ---
 
