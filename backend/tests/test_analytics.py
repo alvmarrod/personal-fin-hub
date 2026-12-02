@@ -2489,10 +2489,14 @@ class TestIncomeBySourceType(unittest.TestCase):
                 (ts, t, eid, val, cat),
             )
 
+    def _horizon(self) -> str:
+        """A schedule end date far enough ahead that a future occurrence always exists."""
+        return (datetime.now(UTC).date().replace(day=1) + timedelta(days=730)).isoformat()
+
     def _seed_schedules(self) -> None:
         # Relative end dates: a fixed horizon goes stale once the quarter that
         # fits inside it passes, dropping the quarterly occurrence.
-        horizon = (datetime.now(UTC).date().replace(day=1) + timedelta(days=730)).isoformat()
+        horizon = self._horizon()
         self.conn.execute(
             """INSERT INTO schedules
                (description, start_date, end_date, periodicity_type, entity_id, currency, type, total_value)
@@ -2571,7 +2575,7 @@ class TestIncomeBySourceType(unittest.TestCase):
             """INSERT INTO schedules
                (description, start_date, end_date, periodicity_type, entity_id, currency, type, total_value, income_category)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ("Salary", "2025-01-01", "2026-12-31", "MONTHLY", 1, "EUR", "INCOME", 3000.0, "salary"),
+            ("Salary", "2025-01-01", self._horizon(), "MONTHLY", 1, "EUR", "INCOME", 3000.0, "salary"),
         )
         result = get_projected_income()
         lines = {(r.type, r.income_category, r.entity_name, r.total_value) for r in result.data}
@@ -2589,7 +2593,7 @@ class TestIncomeBySourceType(unittest.TestCase):
             """INSERT INTO schedules
                (description, start_date, end_date, periodicity_type, entity_id, currency, type, total_value)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            ("Salary", "2025-01-01", "2026-12-31", "MONTHLY", 1, "EUR", "INCOME", 3000.0),
+            ("Salary", "2025-01-01", self._horizon(), "MONTHLY", 1, "EUR", "INCOME", 3000.0),
         )
         result = get_projected_income()
         lines = {(r.type, r.income_category, r.entity_name, r.total_value) for r in result.data}
@@ -2619,7 +2623,7 @@ class TestIncomeBySourceType(unittest.TestCase):
             """INSERT INTO schedules
                (description, start_date, end_date, periodicity_type, entity_id, currency, type, total_value, income_category)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ("Salary", "2025-01-01", "2026-12-31", "MONTHLY", 1, "EUR", "INCOME", 3000.0, "salary"),
+            ("Salary", "2025-01-01", self._horizon(), "MONTHLY", 1, "EUR", "INCOME", 3000.0, "salary"),
         )
         result = get_projected_income()
         categories = {r.income_category for r in result.data}
