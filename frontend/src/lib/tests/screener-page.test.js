@@ -244,14 +244,17 @@ describe('Screener page', () => {
 
     expect(screen.getByRole('heading', { name: 'S&P 500' })).toBeTruthy();
     expect(screen.getByText('Switch universe')).toBeTruthy();
-    expect(screen.getByText('Stock price 1y')).toBeTruthy();
+    expect(screen.getByText('1y')).toBeTruthy();
     expect(screen.getByText('Revenue')).toBeTruthy();
+    expect(screen.getAllByText('Technology')).toHaveLength(2);
 
     const headers = screen.getAllByRole('columnheader');
-    expect(headers[1].textContent).toContain('Ticker / Name');
-    expect(headers[2].textContent).toContain('Sector');
-    expect(headers[3].textContent).toContain('Quality');
-    expect(headers[4].textContent).toContain('Trends');
+    expect(headers[0].textContent).toContain('Ticker / Name');
+    expect(headers[1].textContent).toContain('Quality');
+    expect(headers[2].textContent).toContain('Trends');
+    expect(headers[3].textContent).toContain('1y');
+    expect(headers[3].getAttribute('title')).toContain('Stock price 1y');
+    expect(screen.queryByText('Sector')).toBeNull();
   });
 
   it('quick-adds a ticker to the current universe', async () => {
@@ -325,6 +328,19 @@ describe('Screener page', () => {
     expect(screenerMock.importSymbols).not.toHaveBeenCalled();
   });
 
+  it('filters the rows by sector', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'Financials' } });
+
+    expect(screen.getByText('JPM')).toBeTruthy();
+    expect(screen.queryByText('AAPL')).toBeNull();
+    expect(screen.queryByText('MSFT')).toBeNull();
+    expect(screen.getByText('1 of 3 rows')).toBeTruthy();
+  });
+
   it('filters the rows by text', async () => {
     render(Page);
     await screen.findByText('AAPL');
@@ -344,6 +360,7 @@ describe('Screener page', () => {
 
     expect(container.querySelectorAll('.quality-dot')).toHaveLength(24);
     expect(container.querySelectorAll('.trend-bar')).toHaveLength(15);
+    expect(screen.getByText(/8\/8/)).toBeTruthy();
   });
 
   it('filters the rows by a checklist criterion', async () => {

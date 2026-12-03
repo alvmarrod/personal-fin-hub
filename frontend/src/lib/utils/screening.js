@@ -5,10 +5,9 @@
  */
 
 export const SCREENER_FIELDS = [
-  { key: 'sector', labelKey: 'screener.column.sector', group: 'context', format: 'text', band: 'none' },
   { key: 'quality', labelKey: 'screener.quality', group: 'quality', format: 'quality', band: 'none' },
   { key: 'trends', labelKey: 'screener.trends', group: 'quality', format: 'trends', band: 'none' },
-  { key: 'price_growth_1y_pct', labelKey: 'screener.column.priceGrowth1y', hintKey: 'screener.column.priceGrowth1yHint', group: 'market', format: 'pct', sign: true, band: 'sign' },
+  { key: 'price_growth_1y_pct', labelKey: 'screener.column.priceGrowth1y', shortLabelKey: 'screener.short.priceGrowth1y', hintKey: 'screener.column.priceGrowth1yHint', group: 'market', format: 'pct', sign: true, band: 'sign' },
   { key: 'price', labelKey: 'analysis.table.price', group: 'market', format: 'money', band: 'none' },
   { key: 'market_cap', labelKey: 'screener.column.marketCap', group: 'market', format: 'marketCap', band: 'none' },
   { key: 'beta', labelKey: 'screener.column.beta', group: 'market', format: 'number', band: 'none' },
@@ -28,13 +27,12 @@ export const SCREENER_FIELDS = [
   { key: 'margin_of_safety_pct', labelKey: 'analysis.table.margin', group: 'valuation', format: 'pct', sign: true, band: 'cluster', higherIsBetter: true },
   { key: 'recommendation', labelKey: 'screener.column.recommendation', group: 'analysts', format: 'recommendation', band: 'category' },
   { key: 'target_upside_pct', labelKey: 'screener.column.targetUpside', group: 'analysts', format: 'pct', sign: true, band: 'cluster', higherIsBetter: true },
-  { key: 'overall_risk', labelKey: 'screener.column.risk', group: 'analysts', format: 'number', band: 'cluster', higherIsBetter: false },
+  { key: 'overall_risk', labelKey: 'screener.column.risk', shortLabelKey: 'screener.short.risk', hintKey: 'screener.column.riskHint', group: 'analysts', format: 'number', band: 'cluster', higherIsBetter: false },
   { key: 'checklist_score', labelKey: 'analysis.table.score', group: 'quality', format: 'score', band: 'cluster', higherIsBetter: true },
   { key: 'trend', labelKey: 'analysis.table.trend', group: 'quality', format: 'trend', band: 'category' },
 ];
 
 export const DEFAULT_COLUMNS = [
-  'sector',
   'quality',
   'trends',
   'price_growth_1y_pct',
