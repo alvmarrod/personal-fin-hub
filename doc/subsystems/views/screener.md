@@ -1,4 +1,4 @@
-# View: Market Screener (`/screener`)
+# View: Asset Analysis (`/screener`)
 
 **Status**: implemented (BE 0.39.2 / FE 0.45.2).
 **Source** (planned): `frontend/src/routes/screener/+page.svelte`,
@@ -10,7 +10,7 @@ Design record: `doc/plans/market_screener.md`. UC-64 to UC-66.
 ## Layout
 
 ```text
-Market Screener                              [Refresh fundamentals]  Native currencies
+Asset Analysis                               [Refresh fundamentals]  Native currencies
 
 +----------------+----------------+----------------+----------------+
 | Stocks         | Analysed       | Below fair     | Average score  |
@@ -145,7 +145,7 @@ Educational analysis, not investment advice.
   the next refresh.
 - **Privacy**: monetary values are masked; ratios and percentages stay visible.
 - **Error**: an API failure shows an error card with Retry. Cached rows stay
-  visible when the screener request itself succeeds.
+  visible when the analysis request itself succeeds.
 
 ## Edge cases
 

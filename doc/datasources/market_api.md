@@ -111,9 +111,9 @@ History requests are chunked into consecutive windows of **at most 1 year** each
 
 *(to be defined)*
 
-## Fundamentals Payload for the Screener
+## Fundamentals Payload for the Analysis
 
-The market screener uses `GET /symbol/{ticker}` once per stock. The response
+The asset analysis uses `GET /symbol/{ticker}` once per stock. The response
 includes the blocks the analysis needs:
 
 | Block | Content |
@@ -124,12 +124,12 @@ includes the blocks the analysis needs:
 | `cashflow` | Annual cash-flow statement |
 | `dividends` | Dividend history |
 
-The screener stores `info`, `financials`, `balance_sheet`, `cashflow` and
+The analysis stores `info`, `financials`, `balance_sheet`, `cashflow` and
 `dividends`. It drops `history` and the quarterly statements to keep the cache
 small.
 
 The provider also calculated `intrinsicValue`, `ROE`, `ROIC`, `pegRatio`,
-`targetRatio` and `annualGrowthRatio`. Each is a separate request. The screener
+`targetRatio` and `annualGrowthRatio`. Each is a separate request. The analysis
 derives the same values from the cached payload, so one stock costs one request.
 
 The annual statements are row-oriented JSON:
@@ -143,10 +143,10 @@ The annual statements are row-oriented JSON:
 }
 ```
 
-The provider usually returns four annual columns, sometimes five. The screener
+The provider usually returns four annual columns, sometimes five. The analysis
 uses the last up to five and labels the range.
 
-### Screener sync
+### Analysis sync
 
 - One request per stock, 2 seconds apart.
 - Cache in `market_fundamentals` for 7 days.
@@ -303,6 +303,6 @@ runs `sync_rates()` over every registered currency pair:
 - **Endpoints**: `/api/v1/market/health`, `/api/v1/market/{symbol}`, `/api/v1/market/{symbol}/price`, `/api/v1/market/{symbol}/{field}`
 - **Currency sync**: `POST /api/v1/currencies/sync` — dynamically generates all currency pair combinations and upserts OHLCV close values
 - **Macro**: symbol `^IRX` (13-week T-bill yield) is fetched as the USA `policy_rate` proxy, stored as a macro series (`doc/datasources/macro.md`)
-- **Market screener**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/market_screener.md`)
+- **Asset analysis**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/market_screener.md`)
 - **Tests**: Unit tests in `tests/test_market_api_client.py`
 - **Required by**: Analytics Engine, Portfolio Valuation, Currency Sync, Macro pipeline

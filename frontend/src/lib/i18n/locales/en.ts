@@ -313,7 +313,7 @@ const en: Record<string, string> = {
   'assetClass.unclassified': 'Unclassified',
 
   'sidebar.strategy': 'Strategy',
-  'sidebar.screener': 'Screener',
+  'sidebar.screener': 'Asset Analysis',
 
   'bucket.equities': 'Variable Income',
   'bucket.bonds': 'Fixed Income',
@@ -488,10 +488,10 @@ const en: Record<string, string> = {
   'retirement.saved.deleteMessage': 'The saved scenario is removed. The current simulation stays open.',
   'retirement.saved.retireAt': 'Retire at {age}',
   'retirement.saved.monthly': '{amount}/month',
-  'screener.title': 'Market Screener',
+  'screener.title': 'Asset Analysis',
   'screener.subtitle': 'Fundamentals, fair value and five-year trends for the stock watchlist.',
-  'screener.loading': 'Loading the screener...',
-  'screener.loadFailed': 'Could not load the screener.',
+  'screener.loading': 'Loading the analysis...',
+  'screener.loadFailed': 'Could not load the analysis.',
   'screener.refresh': 'Refresh fundamentals',
   'screener.refreshing': 'Refreshing...',
   'screener.nativeCurrency': 'Native currencies',

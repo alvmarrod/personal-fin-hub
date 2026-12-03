@@ -1,4 +1,4 @@
-# Plan — Market Screener
+# Plan — Asset Analysis
 
 **Status**: implemented (BE 0.39.2 / FE 0.45.2).
 **Source** (planned): `backend/services/fundamentals_sync_svc.py`,
@@ -39,7 +39,7 @@ request count bounded and matches the rate-limit constraints of the price sync.
 | Term | Definition |
 |---|---|
 | **Market asset** | A ticker registered in `market_assets`. It can be held or only watched. |
-| **Watchlist** | Every `STOCK` row in `market_assets`. It is the screener universe. |
+| **Watchlist** | Every `STOCK` row in `market_assets`. It is the analysis universe. |
 | **Held** | The profile has an open position in the asset (`net_quantity > 0`). |
 | **Fundamentals** | Reported business data: revenue, profit, cash flow, balance sheet, valuation ratios. |
 | **Fair value** | An estimate of the value of one share from the Graham growth formula. It is a heuristic, not a DCF. |
@@ -68,7 +68,7 @@ request count bounded and matches the rate-limit constraints of the price sync.
   detail modal does.
 - A stock with no open position still appears as watched.
 - Other types (ETF, ETC, FUND, INDEX FUND, CURRENCY, CRYPTO, OTHER) are excluded
-  from the screener. The single-asset detail endpoint can still resolve one, but
+  from the analysis. The single-asset detail endpoint can still resolve one, but
   the page does not list it.
 
 ## Data source and rate limits
@@ -94,7 +94,7 @@ The response has these blocks:
 
 The provider also calculates `intrinsicValue`, `ROE`, `ROIC`, `pegRatio`,
 `targetRatio` and `annualGrowthRatio`. Each is a **separate** request. The
-screener does not use them. It derives the same values from the one payload, so a
+analysis does not use them. It derives the same values from the one payload, so a
 refresh costs one request per stock.
 
 ### Cache
@@ -338,7 +338,7 @@ All routes are profile-scoped (`X-Profile-ID`).
 | `GET` | `/market/screener/{market_code}` | Full analysis for one asset |
 | `POST` | `/market/sync-fundamentals` | Refresh the fundamentals cache |
 
-The screener routes are declared **before** `GET /market/{symbol}`. Otherwise the
+The analysis routes are declared **before** `GET /market/{symbol}`. Otherwise the
 symbol route captures `screener`.
 
 ### List response
@@ -422,7 +422,7 @@ The detail adds:
 One page, `/screener`, under **Investments**.
 
 ```text
-Market Screener                              [Refresh fundamentals]  Native currencies
+Asset Analysis                               [Refresh fundamentals]  Native currencies
 
 [ Stocks 12 ] [ Analysed 9 ] [ Below fair value 4 ] [ Avg score 5.4/8 ]
 
@@ -476,7 +476,7 @@ model or ML is optional and is not part of this plan.
 | Missing statement rows | The affected metric is unknown and excluded from the trend. |
 | Fewer than three years | Trend verdict `insufficient`. |
 | Privacy mode | Amounts masked; ratios and percentages visible. |
-| Display currency | Not applied to the screener values; the asset currency is shown. |
+| Display currency | Not applied to the analysis values; the asset currency is shown. |
 | Profile switch | The watchlist is global; the detail Held value follows the profile. |
 
 ## Test plan
@@ -527,7 +527,7 @@ model or ML is optional and is not part of this plan.
 
 1. **Universe is the stock watchlist.** Every `STOCK` market asset, held or
    watched. The Held value is profile-specific and appears in the detail.
-2. **Stocks only are listed.** Other asset types are excluded from the screener.
+2. **Stocks only are listed.** Other asset types are excluded from the analysis.
 3. **One request per stock.** The analysis is derived from the cached full
    payload. The provider's per-field calculated values are not fetched.
 4. **Manual refresh with a 7-day cache.** No auto-sync on page open. 2-second
@@ -542,7 +542,7 @@ model or ML is optional and is not part of this plan.
 8. **Native currency.** No display-currency conversion for per-share values or
    fundamentals.
 9. **Top picks deferred.** The first version sorts by score and margin.
-10. **Sidebar under Investments.** The screener sits with Portfolio Assets,
+10. **Sidebar under Investments.** The analysis sits with Portfolio Assets,
     Dividends, Performance and Strategy.
 
 11. **Split-aware per-share valuation.** The fair value cross-checks
@@ -560,6 +560,6 @@ The fair value uses the current trailing EPS and cross-checks it against
 `price / trailingPE`. If the two differ by more than 25%, the P/E-implied EPS is
 used and the detail shows a warning. This catches a pre-split or stale EPS.
 
-The remaining future work is per-share history: if the screener adds EPS or
+The remaining future work is per-share history: if the analysis adds EPS or
 dividend-per-share trends, adjust them for splits. 8001.T is the reference
 example.

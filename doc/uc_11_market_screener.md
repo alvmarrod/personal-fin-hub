@@ -1,4 +1,4 @@
-# Tier 11 — Market Screener
+# Tier 11 — Asset Analysis
 
 Fundamentals and valuation for the stock watchlist. The universe is every
 `market_assets` row with `asset_type = STOCK`, held or watched. The analysis is read-only; the only
@@ -8,12 +8,12 @@ All use cases are implemented (BE 0.39.0 / FE 0.45.0). See `doc/plans/market_scr
 and `doc/calculations/finance.md` §19 for the formulas.
 
 > **Currency note**: per-share prices, fair values and fundamentals stay in the
-> asset's native currency. The screener does not apply the global display
+> asset's native currency. The analysis does not apply the global display
 > currency.
 
 ---
 
-## UC-64: View market screener
+## UC-64: View asset analysis
 
 **Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
 
@@ -24,7 +24,7 @@ and `doc/calculations/finance.md` §19 for the formulas.
 - The list contains every `market_assets` row with `asset_type = STOCK`, not only
   held positions. The Held value is profile-specific, comes from open positions
   (`net_quantity > 0`) and appears in the detail.
-- Other asset types are excluded from the screener. The single-asset detail
+- Other asset types are excluded from the analysis. The single-asset detail
   endpoint can still resolve one.
 - The response is derived on request from the cached fundamentals. Nothing is
   written.
@@ -93,7 +93,7 @@ asset in the detail modal.
 
 **Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
 
-**Trigger**: The user opens an asset row in the screener.
+**Trigger**: The user opens an asset row in the analysis.
 
 **Modeling decision**:
 

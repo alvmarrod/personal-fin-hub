@@ -24,7 +24,7 @@ The backend is Python/FastAPI. The frontend is Svelte. Data lives in a denormali
 - **History tracking** — stores the price and FX points required to keep historical views accurate.
 - **Analytics dashboard** — portfolio value over time, asset allocation, cash flow, income breakdown, realized and unrealized P&L, asset-class and currency exposure, and segment labels via embedded Chart.js.
 - **Retirement simulation** — four what-if modes in today's money: monthly income from a capital, the capital needed for an income, and the monthly saving needed to reach either goal. Optional named scenarios.
-- **Market screener** — fundamentals, fair value, a Buffett-style checklist and five-year trends for the assets in the market-asset watchlist, cached to respect the provider's rate limits.
+- **Asset analysis** — fundamentals, fair value, a Buffett-style checklist and five-year trends for the assets in the market-asset watchlist, cached to respect the provider's rate limits.
 - **Precision** — floating-point calculations, display-rounded and anchored by balance snapshots (see [Numerical precision](#numerical-precision)).
 
 ## Numerical precision

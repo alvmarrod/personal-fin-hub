@@ -313,7 +313,7 @@ const es: Record<string, string> = {
   'assetClass.unclassified': 'Sin clasificar',
 
   'sidebar.strategy': 'Estrategia',
-  'sidebar.screener': 'Selector',
+  'sidebar.screener': 'Análisis de activos',
 
   'bucket.equities': 'Renta variable',
   'bucket.bonds': 'Renta fija',
@@ -488,10 +488,10 @@ const es: Record<string, string> = {
   'retirement.saved.deleteMessage': 'Se elimina el escenario guardado. La simulación actual sigue abierta.',
   'retirement.saved.retireAt': 'Jubilación a los {age}',
   'retirement.saved.monthly': '{amount}/mes',
-  'screener.title': 'Selector de mercado',
+  'screener.title': 'Análisis de activos',
   'screener.subtitle': 'Fundamentales, valor razonable y tendencias a cinco años de la lista de acciones.',
-  'screener.loading': 'Cargando el selector...',
-  'screener.loadFailed': 'No se pudo cargar el selector.',
+  'screener.loading': 'Cargando el análisis...',
+  'screener.loadFailed': 'No se pudo cargar el análisis.',
   'screener.refresh': 'Actualizar fundamentales',
   'screener.refreshing': 'Actualizando...',
   'screener.nativeCurrency': 'Monedas nativas',

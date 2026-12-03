@@ -313,7 +313,7 @@ const ja: Record<string, string> = {
   'assetClass.unclassified': '未分類',
 
   'sidebar.strategy': '戦略',
-  'sidebar.screener': 'スクリーナー',
+  'sidebar.screener': '資産分析',
 
   'bucket.equities': '株式',
   'bucket.bonds': '債券',
@@ -488,10 +488,10 @@ const ja: Record<string, string> = {
   'retirement.saved.deleteMessage': '保存したシナリオを削除します。現在のシミュレーションは開いたままです。',
   'retirement.saved.retireAt': '{age}歳で退職',
   'retirement.saved.monthly': '{amount}/月',
-  'screener.title': 'マーケットスクリーナー',
+  'screener.title': '資産分析',
   'screener.subtitle': '株式ウォッチリストのファンダメンタルズ、適正価値、5年間のトレンド。',
-  'screener.loading': 'スクリーナーを読み込み中...',
-  'screener.loadFailed': 'スクリーナーを読み込めませんでした。',
+  'screener.loading': '分析を読み込み中...',
+  'screener.loadFailed': '分析を読み込めませんでした。',
   'screener.refresh': 'ファンダメンタルズを更新',
   'screener.refreshing': '更新中...',
   'screener.nativeCurrency': '現地通貨',
