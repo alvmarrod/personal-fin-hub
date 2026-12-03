@@ -188,21 +188,20 @@ is pure; the view stores only optional named scenario inputs. See
 
 ## Market Screener (`/screener`)
 
-Implemented. The universe is every market asset, held or watched. Stocks are
-analysed; other types are listed as *Not analysed*. Amounts stay in the asset's
-native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.
+Implemented. The universe is every stock market asset, held or watched. Other
+types are excluded. Amounts stay in the asset's native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.
 
 | Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
 |-----------|--------------|--------------------------------|--------|----------------------|
-| Summary card | Market assets / Analysed | Counts, not a calculation | ✅ | `services/screener_svc.py` (`list_screener`) counts. |
+| Summary card | Stocks / Analysed | Counts, not a calculation | ✅ | `services/screener_svc.py` (`list_screener`) counts. |
 | Summary card | Below fair value | §19.2 | ✅ | Items with a positive margin of safety. |
 | Summary card | Average score | §19.3 | ✅ | Mean checklist score over analysed stocks, scaled to 8. |
-| Table column | Price / Fair value / Margin | §19.2 | ✅ | Latest `prices` row and `screener_svc` fair value. |
+| Table column | Price / Fair value / Margin | §19.2 | ✅ | Latest `prices` row and the Graham estimate; a warning marker when the inputs are flagged. |
 | Table column | P/E, ROE | §19.3 | ✅ | `info` ratios. |
 | Table column | Score / Verdict | §19.3 | ✅ | Eight-criterion score and verdict. |
 | Table column | Trend | §19.4 | ✅ | Overall business trend. |
 | Detail | Fundamentals grid | §19.1–§19.3 | ✅ | Cached `info` and annual statements. |
-| Detail | Fair-value card | §19.2 | ✅ | EPS, growth, fair value and margin. |
+| Detail | Fair-value card | §19.2 | ✅ | Graham estimate with EPS/growth sources, raw growth and warnings. |
 | Detail | Buffett-style checklist | §19.3 | ✅ | Eight criteria with value and pass/fail/unknown. |
 | Detail | Five-year trends + sparkline | §19.4 | ✅ | Up to five annual columns per metric. |
 | Button | Refresh fundamentals | Not a calculation | ✅ | `POST /market/sync-fundamentals`. |

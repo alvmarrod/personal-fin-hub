@@ -141,6 +141,96 @@ def _ratio(numerators: list[float | None], denominators: list[float | None]) -> 
     return result
 
 
+def _cagr(values: list[float | None]) -> float | None:
+    clean = [value for value in values if value is not None and value > 0]
+    if len(clean) < 3:
+        return None
+    first, last = clean[0], clean[-1]
+    if first <= 0 or last <= 0:
+        return None
+    return (last / first) ** (1 / (len(clean) - 1)) - 1
+
+
+def _fair_value(info: dict, price: float | None, financials, years: list[str], net_income: list[float | None]) -> dict:
+    warnings: list[str] = []
+    eps = _finite(info.get("trailingEps")) or _finite(info.get("epsTrailingTwelveMonths"))
+    eps_source = "trailing_eps"
+    pe = _finite(info.get("trailingPE"))
+    implied_eps = price / pe if price and pe and pe > 0 else None
+    if eps is not None and implied_eps is not None:
+        if abs(eps - implied_eps) / abs(implied_eps) > 0.25:
+            warnings.append("eps_pe_mismatch")
+            eps = implied_eps
+            eps_source = "pe_implied"
+    elif eps is None and implied_eps is not None:
+        eps = implied_eps
+        eps_source = "pe_implied"
+
+    if eps is None or eps <= 0:
+        return {
+            "eps": _r(eps),
+            "eps_source": eps_source,
+            "growth": None,
+            "growth_raw": None,
+            "growth_source": None,
+            "fair_value": None,
+            "margin": None,
+            "margin_for_criteria": None,
+            "warnings": [*warnings, "eps_unavailable"],
+        }
+
+    net_income_cagr = _cagr(net_income)
+    eps_series = _series(financials, ("Basic EPS", "Diluted EPS", "EPS"), years)
+    eps_cagr = _cagr(eps_series)
+    growth_raw: float | None
+    if net_income_cagr is not None and net_income_cagr > 0:
+        growth_raw = net_income_cagr
+        growth_source = "5y_net_income_cagr"
+    elif eps_cagr is not None and eps_cagr > 0:
+        growth_raw = eps_cagr
+        growth_source = "5y_eps_cagr"
+    else:
+        growth_raw = _finite(info.get("earningsGrowth"))
+        growth_source = "earnings_growth"
+
+    if growth_raw is None or growth_raw <= 0:
+        return {
+            "eps": _r(eps),
+            "eps_source": eps_source,
+            "growth": None,
+            "growth_raw": growth_raw,
+            "growth_source": growth_source,
+            "fair_value": None,
+            "margin": None,
+            "margin_for_criteria": None,
+            "warnings": [*warnings, "growth_unavailable"],
+        }
+
+    growth = growth_raw
+    if growth > 2.0:
+        growth = growth / 100
+        warnings.append("growth_normalized")
+
+    fair_value = eps * (8.5 + 2 * growth * 100)
+    margin = None
+    if price is not None:
+        margin = (fair_value - price) / fair_value * 100
+        if fair_value / price > 3 or fair_value / price < 0.33:
+            warnings.append("fair_value_outlier")
+
+    return {
+        "eps": _r(eps),
+        "eps_source": eps_source,
+        "growth": growth,
+        "growth_raw": growth_raw,
+        "growth_source": growth_source,
+        "fair_value": _r(fair_value),
+        "margin": _r(margin),
+        "margin_for_criteria": None if "fair_value_outlier" in warnings else margin,
+        "warnings": warnings,
+    }
+
+
 def _trend_amount(values: list[float | None]) -> TrendSeries:
     clean = [value for value in values if value is not None]
     rounded = [_r(value) for value in values]
@@ -509,25 +599,24 @@ def _analyse(payload: dict, price: float | None) -> dict:
     }
     trends = StockTrends(years=years, metrics=metrics, overall=_overall_trend(metrics))
 
-    trailing_eps = _finite(info.get("trailingEps")) or _finite(info.get("epsTrailingTwelveMonths"))
-    growth = _finite(info.get("earningsGrowth"))
-    fair_value = None
-    if trailing_eps is not None and trailing_eps > 0 and growth is not None and growth > 0:
-        fair_value = trailing_eps * (8.5 + 2 * growth * 100)
-    margin_of_safety = None
-    if fair_value and price is not None:
-        margin_of_safety = (fair_value - price) / fair_value * 100
+    fair = _fair_value(info, price, financials, years, net_income)
 
     fundamentals = _fundamentals(info, price, financials, balance_sheet, cashflow, dividends, years, metrics)
-    criteria = _criteria(fundamentals, margin_of_safety)
+    criteria = _criteria(fundamentals, fair["margin_for_criteria"])
     score, max_score, verdict = _score(criteria)
 
     return {
         "info": info,
-        "fair_value": _r(fair_value),
-        "margin_of_safety_pct": _r(margin_of_safety),
-        "trailing_eps": trailing_eps,
-        "earnings_growth": growth,
+        "fair_value": fair["fair_value"],
+        "margin_of_safety_pct": fair["margin"],
+        "fair_value_eps": fair["eps"],
+        "trailing_eps": fair["eps"],
+        "earnings_growth": fair["growth"],
+        "fair_value_eps_source": fair["eps_source"],
+        "fair_value_growth_source": fair["growth_source"],
+        "fair_value_growth_raw": fair["growth_raw"],
+        "fair_value_warnings": fair["warnings"],
+        "fair_value_flagged": bool(fair["warnings"]),
         "fundamentals": fundamentals,
         "criteria": criteria,
         "trends": trends,
@@ -582,6 +671,7 @@ def _item(asset: dict, price_row: dict | None, fundamentals_row: dict | None, he
         **common,
         fair_value=analysis["fair_value"],
         margin_of_safety_pct=analysis["margin_of_safety_pct"],
+        fair_value_flagged=analysis["fair_value_flagged"],
         pe=analysis["fundamentals"].pe,
         roe_pct=analysis["fundamentals"].roe_pct,
         checklist_score=analysis["checklist_score"],
@@ -593,7 +683,7 @@ def _item(asset: dict, price_row: dict | None, fundamentals_row: dict | None, he
 
 def list_screener() -> ScreenerResponse:
     conn = get_db()
-    assets = queries.get_all_market_assets(conn)
+    assets = [asset for asset in queries.get_all_market_assets(conn) if asset["asset_type"] == "STOCK"]
     prices = {row["market_code"]: row for row in get_latest_prices(conn)}
     fundamentals = {row["market_code"]: row for row in queries.list_market_fundamentals(conn)}
     held = _held_codes(conn)
@@ -654,6 +744,10 @@ def get_analysis(market_code: str) -> StockAnalysis:
         description=info.get("longBusinessSummary"),
         fair_value_eps=_r(analysis["trailing_eps"]),
         fair_value_growth_pct=_pct(analysis["earnings_growth"]),
+        fair_value_eps_source=analysis["fair_value_eps_source"],
+        fair_value_growth_source=analysis["fair_value_growth_source"],
+        fair_value_growth_raw_pct=_pct(analysis["fair_value_growth_raw"]),
+        fair_value_warnings=analysis["fair_value_warnings"],
         fundamentals=analysis["fundamentals"],
         criteria=analysis["criteria"],
         trends=analysis["trends"],

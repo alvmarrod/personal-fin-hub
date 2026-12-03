@@ -2,6 +2,17 @@
 
 All notable changes to the frontend service.
 
+## [0.45.1] — 2026-12-03
+
+### Fixed
+
+- **Market screener trend labels**: the `mixed` overall trend now has a localized label and an orange badge, like the other trend values.
+- **Market screener filters and columns**: the filter bar is gone, the list is stocks only, and the Type and Held columns are removed. The summary card is now Stocks.
+
+### Changed
+
+- **Fair value detail**: the card is labelled Graham estimate, shows the EPS and growth sources and the raw growth, lists input warnings, and marks flagged values in the table.
+
 ## [0.45.0] — 2026-12-02
 
 ### Added

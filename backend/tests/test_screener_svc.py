@@ -96,12 +96,15 @@ class TestScreenerAnalysis(unittest.TestCase):
     def test_fair_value_checklist_and_trends(self):
         analysis = screener_svc._analyse(_payload(), 120.0)
 
-        self.assertAlmostEqual(analysis["fair_value"], 142.5, places=2)
-        self.assertAlmostEqual(analysis["margin_of_safety_pct"], 15.79, places=2)
-        self.assertEqual(analysis["checklist_score"], 7)
+        self.assertAlmostEqual(analysis["fair_value"], 192.66, places=2)
+        self.assertAlmostEqual(analysis["margin_of_safety_pct"], 37.72, places=2)
+        self.assertEqual(analysis["checklist_score"], 8)
         self.assertEqual(analysis["checklist_max"], 8)
         self.assertEqual(analysis["checklist_verdict"], "strong")
         self.assertEqual(analysis["trends"].overall, "growing")
+        self.assertEqual(analysis["fair_value_growth_source"], "5y_net_income_cagr")
+        self.assertEqual(analysis["fair_value_eps_source"], "trailing_eps")
+        self.assertEqual(analysis["fair_value_warnings"], [])
 
         fundamentals = analysis["fundamentals"]
         self.assertAlmostEqual(fundamentals.roe_pct, 21.0, places=2)
@@ -113,7 +116,7 @@ class TestScreenerAnalysis(unittest.TestCase):
         criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
         self.assertTrue(criteria["roe"].passed)
         self.assertTrue(criteria["roic"].passed)
-        self.assertFalse(criteria["margin_of_safety"].passed)
+        self.assertTrue(criteria["margin_of_safety"].passed)
 
         revenue = analysis["trends"].metrics["revenue"]
         self.assertAlmostEqual(revenue.change_pct, 11.4, places=1)
@@ -125,12 +128,64 @@ class TestScreenerAnalysis(unittest.TestCase):
     def test_fair_value_unavailable_without_positive_eps_or_growth(self):
         payload = _payload()
         payload["info"]["trailingEps"] = 0
+        payload["info"]["trailingPE"] = None
         analysis = screener_svc._analyse(payload, 120.0)
 
         self.assertIsNone(analysis["fair_value"])
         self.assertIsNone(analysis["margin_of_safety_pct"])
         criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
         self.assertFalse(criteria["margin_of_safety"].available)
+
+    def test_fair_value_has_no_growth_cap(self):
+        years = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
+        payload = _payload()
+        payload["financials"] = _financials(
+            years=years,
+            revenue=[100, 120, 150, 190, 240],
+            net_income=[10, 20, 40, 80, 160],
+        )
+        payload["balance_sheet"]["Total Stockholder Equity"] = dict.fromkeys(years, 100)
+        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 10, 20, 40, 80], strict=False))
+
+        analysis = screener_svc._analyse(payload, 120.0)
+
+        self.assertAlmostEqual(analysis["fair_value"], 1042.5, places=2)
+        self.assertIn("fair_value_outlier", analysis["fair_value_warnings"])
+        self.assertNotIn("growth_capped", analysis["fair_value_warnings"])
+        criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
+        self.assertFalse(criteria["margin_of_safety"].available)
+
+    def test_growth_percentage_is_normalized(self):
+        years = ["2024-09-30", "2025-09-30"]
+        payload = _payload()
+        payload["financials"] = _financials(
+            years=years,
+            revenue=[100, 110],
+            net_income=[10, 11],
+        )
+        payload["balance_sheet"]["Total Stockholder Equity"] = {
+            years[-1]: 100,
+        }
+        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 6], strict=False))
+        payload["info"]["earningsGrowth"] = 15
+
+        analysis = screener_svc._analyse(payload, 120.0)
+
+        self.assertAlmostEqual(analysis["fair_value"], 192.5, places=2)
+        self.assertIn("growth_normalized", analysis["fair_value_warnings"])
+        self.assertNotIn("growth_capped", analysis["fair_value_warnings"])
+        self.assertEqual(analysis["fair_value_growth_source"], "earnings_growth")
+
+    def test_eps_pe_mismatch_uses_the_pe_implied_eps(self):
+        payload = _payload()
+        payload["info"]["trailingEps"] = 40
+        payload["info"]["trailingPE"] = 25
+
+        analysis = screener_svc._analyse(payload, 120.0)
+
+        self.assertAlmostEqual(analysis["fair_value_eps"], 4.8, places=2)
+        self.assertEqual(analysis["fair_value_eps_source"], "pe_implied")
+        self.assertIn("eps_pe_mismatch", analysis["fair_value_warnings"])
 
     def test_declining_business_trend(self):
         years = ["2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
@@ -201,25 +256,23 @@ class TestScreenerReads(unittest.TestCase):
     def test_list_screener(self):
         result = screener_svc.list_screener()
 
-        self.assertEqual(result.counts.total, 2)
+        self.assertEqual(result.counts.total, 1)
         self.assertEqual(result.counts.stocks, 1)
         self.assertEqual(result.counts.analysed, 1)
         self.assertIsNotNone(result.as_of)
 
         items = {item.market_code: item for item in result.items}
+        self.assertNotIn("VOO", items)
         self.assertTrue(items["AAPL"].held)
         self.assertTrue(items["AAPL"].has_fundamentals)
         assert items["AAPL"].price is not None
         assert items["AAPL"].fair_value is not None
         self.assertAlmostEqual(items["AAPL"].price, 120.0)
-        self.assertAlmostEqual(items["AAPL"].fair_value, 142.5, places=2)
-        self.assertEqual(items["AAPL"].checklist_score, 7)
+        self.assertAlmostEqual(items["AAPL"].fair_value, 192.66, places=2)
+        self.assertEqual(items["AAPL"].checklist_score, 8)
         self.assertEqual(items["AAPL"].checklist_verdict, "strong")
+        self.assertFalse(items["AAPL"].fair_value_flagged)
         self.assertEqual(items["AAPL"].trend, "growing")
-
-        self.assertFalse(items["VOO"].has_fundamentals)
-        self.assertFalse(items["VOO"].held)
-        self.assertIsNone(items["VOO"].checklist_score)
 
     def test_detail(self):
         detail = screener_svc.get_analysis("AAPL")
@@ -230,7 +283,10 @@ class TestScreenerReads(unittest.TestCase):
         assert detail.fair_value_growth_pct is not None
         assert detail.trends is not None
         self.assertAlmostEqual(detail.fair_value_eps, 5.0)
-        self.assertAlmostEqual(detail.fair_value_growth_pct, 10.0)
+        self.assertAlmostEqual(detail.fair_value_growth_pct, 15.016, places=2)
+        self.assertEqual(detail.fair_value_eps_source, "trailing_eps")
+        self.assertEqual(detail.fair_value_growth_source, "5y_net_income_cagr")
+        self.assertEqual(detail.fair_value_warnings, [])
         self.assertIsNotNone(detail.fundamentals)
         self.assertEqual(detail.trends.years, YEARS)
         self.assertEqual(detail.trends.overall, "growing")

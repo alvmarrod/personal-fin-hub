@@ -424,6 +424,7 @@ All retirement tasks are done.
 | B23 | Screener analysis, fair value, checklist, trends and API | B22 | ✅ |
 | B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ✅ |
 | B25 | Docs status, changelogs, version bumps and full suites | B24 | ✅ |
+| B26 | Split-aware fair value and no growth cap | B23 | ✅ |
 
 Critical path: **B21 → B22 → B23 → B24 → B25**.
 
@@ -470,7 +471,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### Deliverables
 
-- `/screener` page under Investments: summary cards, filters, sortable table,
+- `/screener` page under Investments: summary cards, sortable stock table,
   refresh and stale/error states.
 - `StockAnalysisModal` with fundamentals, fair value, checklist and five-year
   trends.
@@ -489,3 +490,24 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 - Full backend and frontend suites, lint, type checks, build and E2E.
 
 All market screener tasks are done.
+
+### B26 · Split-aware Fair Value and No Growth Cap
+
+**Status**: ✅ · **Depends on**: B23
+
+The five-year trends are revenue, net income, FCF, net margin and ROE; none are
+per-share, so the 5:1 split on 8001.T does not distort them. The fair value uses
+the five-year net income CAGR, has no growth cap, normalizes percentage growth,
+cross-checks EPS with `price / trailingPE`, and flags outlier values. The detail
+shows the EPS/growth sources and warnings.
+
+Any future EPS or dividend-per-share trend must be split-adjusted. 8001.T is the
+reference example.
+
+### Deliverables
+
+- Five-year CAGR growth input and no growth cap.
+- EPS/P-E cross-check, unit normalization and outlier warning.
+- EPS/growth sources and warnings in the detail response and UI.
+- Tests for the five-year CAGR, no cap, unit mismatch, EPS/P-E mismatch and
+  outlier.

@@ -709,6 +709,7 @@ class ScreenerItem(BaseModel):
     stale: bool = False
     fair_value: float | None = None
     margin_of_safety_pct: float | None = None
+    fair_value_flagged: bool = False
     pe: float | None = None
     roe_pct: float | None = None
     checklist_score: int | None = None
@@ -759,6 +760,10 @@ class StockAnalysis(ScreenerItem):
     description: str | None = None
     fair_value_eps: float | None = None
     fair_value_growth_pct: float | None = None
+    fair_value_eps_source: str | None = None
+    fair_value_growth_source: str | None = None
+    fair_value_growth_raw_pct: float | None = None
+    fair_value_warnings: list[str] = []
     fundamentals: StockFundamentals | None = None
     criteria: list[BuffettCriterion] = []
     trends: StockTrends | None = None
