@@ -424,6 +424,7 @@ All retirement tasks are done.
 | B23 | Screener analysis, fair value, checklist, trends and API | B22 | ✅ |
 | B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ✅ |
 | B25 | Docs status, changelogs, version bumps and full suites | B24 | ✅ |
+| B26 | Split-aware per-share valuation (deferred) | B23 | ⬜ |
 
 Critical path: **B21 → B22 → B23 → B24 → B25**.
 
@@ -470,7 +471,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### Deliverables
 
-- `/screener` page under Investments: summary cards, filters, sortable table,
+- `/screener` page under Investments: summary cards, sortable stock table,
   refresh and stale/error states.
 - `StockAnalysisModal` with fundamentals, fair value, checklist and five-year
   trends.
@@ -488,4 +489,21 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 - BE `0.39.0` / FE `0.45.0` changelog entries.
 - Full backend and frontend suites, lint, type checks, build and E2E.
 
-All market screener tasks are done.
+B21–B25 are done. B26 is deferred.
+
+### B26 · Split-aware Per-share Valuation (Deferred)
+
+**Status**: ⬜ · **Depends on**: B23
+
+The current five-year trends are revenue, net income, FCF, net margin and ROE;
+none are per-share, so splits do not distort them. The fair value still uses the
+provider's trailing EPS. The follow-up must cross-check `trailingEps` with
+`price / trailingPE`, prefer split-adjusted EPS, adjust any future per-share
+trend for splits, normalize or cap growth and flag outliers. 8001.T is the
+reference example.
+
+### Deliverables
+
+- Split-aware EPS and per-share history.
+- Fair-value input validation and warnings.
+- Tests for split cases, unit mismatches and growth caps.

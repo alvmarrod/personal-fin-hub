@@ -117,7 +117,7 @@
   function trendClass(value) {
     if (value === 'growing' || value === 'improving') return 'trend-good';
     if (value === 'declining' || value === 'deteriorating') return 'trend-bad';
-    if (value === 'volatile') return 'trend-warn';
+    if (value === 'volatile' || value === 'mixed') return 'trend-warn';
     if (value === 'stable') return 'trend-neutral';
     return 'trend-muted';
   }
@@ -125,7 +125,7 @@
   function trendColor(value) {
     if (value === 'growing' || value === 'improving') return '#2f9e44';
     if (value === 'declining' || value === 'deteriorating') return '#e03131';
-    if (value === 'volatile') return '#f08c00';
+    if (value === 'volatile' || value === 'mixed') return '#f08c00';
     if (value === 'stable') return '#4263eb';
     return '#adb5bd';
   }

@@ -6,36 +6,16 @@
   import { createTableSort } from '$lib/utils/tableSort.svelte.js';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Button from '$lib/components/Button.svelte';
-  import TextInput from '$lib/components/TextInput.svelte';
-  import Select from '$lib/components/Select.svelte';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import SortableTh from '$lib/components/SortableTh.svelte';
   import StockAnalysisModal from '$lib/components/modals/StockAnalysisModal.svelte';
-
-  const TYPE_VALUES = ['STOCK', 'ETF', 'ETC', 'FUND', 'INDEX FUND', 'CURRENCY', 'CRYPTO', 'OTHER'];
-  const TYPE_KEYS = {
-    STOCK: 'assetType.STOCK',
-    ETF: 'assetType.ETF',
-    ETC: 'assetType.ETC',
-    FUND: 'assetType.FUND',
-    'INDEX FUND': 'assetType.INDEX_FUND',
-    CURRENCY: 'assetType.CURRENCY',
-    CRYPTO: 'assetType.CRYPTO',
-    OTHER: 'assetType.OTHER',
-  };
 
   let loading = $state(true);
   let error = $state(null);
   let data = $state(null);
   let syncing = $state(false);
   let syncMessage = $state('');
-
-  let search = $state('');
-  let typeFilter = $state('all');
-  let heldOnly = $state(false);
-  let analysedOnly = $state(false);
-  let verdictFilter = $state('all');
 
   let detailOpen = $state(false);
   let detail = $state(null);
@@ -46,26 +26,8 @@
   let items = $derived(data?.items ?? []);
   let counts = $derived(data?.counts ?? { total: 0, stocks: 0, analysed: 0, stale: 0 });
 
-  let typeOptions = $derived([
-    { value: 'all', label: t('screener.type.all') },
-    ...TYPE_VALUES.map((value) => ({ value, label: t(TYPE_KEYS[value]) })),
-  ]);
-
-  let verdictOptions = $derived([
-    { value: 'all', label: t('screener.verdict.all') },
-    { value: 'strong', label: t('screener.verdict.strong') },
-    { value: 'good', label: t('screener.verdict.good') },
-    { value: 'fair', label: t('screener.verdict.fair') },
-    { value: 'weak', label: t('screener.verdict.weak') },
-    { value: 'insufficient', label: t('screener.verdict.insufficient') },
-    { value: 'not_analysed', label: t('screener.verdict.notAnalysed') },
-    { value: 'not_fetched', label: t('screener.verdict.notFetched') },
-  ]);
-
   const COLUMNS = [
     { key: 'market_code', labelKey: 'screener.table.asset', align: 'left' },
-    { key: 'asset_type', labelKey: 'screener.table.type', align: 'left' },
-    { key: 'held', labelKey: 'screener.table.held', align: 'left', accessor: (item) => (item.held ? 1 : 0) },
     { key: 'price', labelKey: 'screener.table.price', align: 'right', numeric: true },
     { key: 'fair_value', labelKey: 'screener.table.fairValue', align: 'right', numeric: true },
     { key: 'margin_of_safety_pct', labelKey: 'screener.table.margin', align: 'right', numeric: true },
@@ -79,14 +41,12 @@
   const tableSorter = createTableSort(COLUMNS, { initialKey: 'checklist_score', initialDir: 'desc' });
 
   function verdictFor(item) {
-    if (item.asset_type !== 'STOCK') return 'not_analysed';
     if (!item.has_fundamentals) return 'not_fetched';
     return item.checklist_verdict ?? 'insufficient';
   }
 
   function verdictLabel(item) {
     const value = verdictFor(item);
-    if (value === 'not_analysed') return t('screener.verdict.notAnalysed');
     if (value === 'not_fetched') return t('screener.verdict.notFetched');
     return t(`screener.verdict.${value}`);
   }
@@ -106,13 +66,9 @@
   function trendClass(value) {
     if (value === 'growing' || value === 'improving') return 'trend-good';
     if (value === 'declining' || value === 'deteriorating') return 'trend-bad';
-    if (value === 'volatile') return 'trend-warn';
+    if (value === 'volatile' || value === 'mixed') return 'trend-warn';
     if (value === 'stable') return 'trend-neutral';
     return 'trend-muted';
-  }
-
-  function typeLabel(value) {
-    return value ? t(TYPE_KEYS[value] ?? value) : '—';
   }
 
   function money(value, currency) {
@@ -146,19 +102,7 @@
     return `${item.checklist_score}/${item.checklist_max}`;
   }
 
-  let filtered = $derived.by(() => {
-    const query = search.trim().toLowerCase();
-    return items.filter((item) => {
-      if (query && !`${item.ticker ?? ''} ${item.name ?? ''}`.toLowerCase().includes(query)) return false;
-      if (typeFilter !== 'all' && item.asset_type !== typeFilter) return false;
-      if (heldOnly && !item.held) return false;
-      if (analysedOnly && !item.has_fundamentals) return false;
-      if (verdictFilter !== 'all' && verdictFor(item) !== verdictFilter) return false;
-      return true;
-    });
-  });
-
-  let sorted = $derived(tableSorter.sorted(filtered));
+  let sorted = $derived(tableSorter.sorted(items));
 
   let averageScore = $derived.by(() => {
     const scored = items.filter((item) => item.checklist_score != null && item.checklist_max);
@@ -266,7 +210,7 @@
 {:else}
   <div class="summary">
     <div class="summary-card">
-      <span class="summary-label">{t('screener.summary.assets')}</span>
+      <span class="summary-label">{t('screener.summary.stocks')}</span>
       <strong>{counts.total}</strong>
     </div>
     <div class="summary-card">
@@ -283,58 +227,36 @@
     </div>
   </div>
 
-  <div class="filter-bar">
-    <div class="filter-search">
-      <TextInput bind:value={search} placeholder={t('screener.search')} />
-    </div>
-    <Select value={typeFilter} options={typeOptions} onchange={(e) => (typeFilter = e.target.value)} />
-    <label class="check">
-      <input type="checkbox" bind:checked={heldOnly} />
-      {t('screener.heldOnly')}
-    </label>
-    <label class="check">
-      <input type="checkbox" bind:checked={analysedOnly} />
-      {t('screener.analysedOnly')}
-    </label>
-    <Select value={verdictFilter} options={verdictOptions} onchange={(e) => (verdictFilter = e.target.value)} />
-  </div>
-
-  {#if sorted.length === 0}
-    <p class="state">{t('screener.noResults')}</p>
-  {:else}
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            {#each COLUMNS as col (col.key)}
-              <SortableTh {col} sorter={tableSorter} />
-            {/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each sorted as item (item.market_code)}
-            <tr class="row" onclick={() => openDetail(item)}>
-              <td>
-                <span class="name">{item.ticker || item.market_code}</span>
-                <span class="desc">{item.name}</span>
-                {#if item.stale}<span class="badge verdict-warn">{t('screener.stale')}</span>{/if}
-              </td>
-              <td><span class="badge type-badge">{typeLabel(item.asset_type)}</span></td>
-              <td>{item.held ? t('screener.held') : '—'}</td>
-              <td class="num">{priceText(item)}</td>
-              <td class="num">{fairText(item)}</td>
-              <td class="num">{marginText(item)}</td>
-              <td class="num">{ratioText(item.pe)}</td>
-              <td class="num">{roeText(item)}</td>
-              <td class="num">{scoreText(item)}</td>
-              <td><span class="badge {trendClass(item.trend)}">{item.trend ? trendLabel(item.trend) : '—'}</span></td>
-              <td><span class="badge {verdictClass(item)}">{verdictLabel(item)}</span></td>
-            </tr>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          {#each COLUMNS as col (col.key)}
+            <SortableTh {col} sorter={tableSorter} />
           {/each}
-        </tbody>
-      </table>
-    </div>
-  {/if}
+        </tr>
+      </thead>
+      <tbody>
+        {#each sorted as item (item.market_code)}
+          <tr class="row" onclick={() => openDetail(item)}>
+            <td>
+              <span class="name">{item.ticker || item.market_code}</span>
+              <span class="desc">{item.name}</span>
+              {#if item.stale}<span class="badge verdict-warn">{t('screener.stale')}</span>{/if}
+            </td>
+            <td class="num">{priceText(item)}</td>
+            <td class="num">{fairText(item)}</td>
+            <td class="num">{marginText(item)}</td>
+            <td class="num">{ratioText(item.pe)}</td>
+            <td class="num">{roeText(item)}</td>
+            <td class="num">{scoreText(item)}</td>
+            <td><span class="badge {trendClass(item.trend)}">{item.trend ? trendLabel(item.trend) : '—'}</span></td>
+            <td><span class="badge {verdictClass(item)}">{verdictLabel(item)}</span></td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/if}
 
 <StockAnalysisModal
@@ -383,24 +305,6 @@
   }
   .summary-card strong {
     font-size: var(--font-size-xl);
-  }
-  .filter-bar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-    margin-bottom: var(--space-3);
-  }
-  .filter-search {
-    min-width: 240px;
-    flex: 1;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
-    font-size: var(--font-size-sm);
-    color: var(--color-text-secondary);
   }
   .table-wrap {
     overflow-x: auto;
@@ -451,10 +355,6 @@
     border-radius: var(--radius-sm);
     font-size: var(--font-size-xs);
   }
-  .type-badge {
-    background: var(--color-surface-alt);
-    color: var(--color-text-secondary);
-  }
   .verdict-good,
   .trend-good {
     background: var(--color-success-bg);
@@ -478,11 +378,6 @@
   .trend-neutral {
     background: var(--color-primary-bg);
     color: var(--color-primary);
-  }
-  .state {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: var(--font-size-sm);
   }
   .error-card {
     padding: var(--space-4);

@@ -18,7 +18,7 @@ const YEARS = ['2022-09-30', '2023-09-30', '2024-09-30', '2025-09-30'];
 
 const LIST = {
   as_of: '2026-12-01T12:00:00+00:00',
-  counts: { total: 2, stocks: 1, analysed: 1, stale: 0 },
+  counts: { total: 2, stocks: 2, analysed: 2, stale: 0 },
   items: [
     {
       market_code: 'AAPL',
@@ -43,26 +43,26 @@ const LIST = {
       trend: 'growing',
     },
     {
-      market_code: 'VOO',
-      ticker: 'VOO',
-      name: 'Vanguard S&P 500',
-      asset_type: 'ETF',
+      market_code: 'MSFT',
+      ticker: 'MSFT',
+      name: 'Microsoft',
+      asset_type: 'STOCK',
       currency: 'USD',
       held: false,
-      price: 400,
+      price: 420,
       price_as_of: '2026-12-01',
       price_source: 'market-api',
-      has_fundamentals: false,
-      fetched_at: null,
+      has_fundamentals: true,
+      fetched_at: '2026-12-01T12:00:00+00:00',
       stale: false,
-      fair_value: null,
-      margin_of_safety_pct: null,
-      pe: null,
-      roe_pct: null,
-      checklist_score: null,
-      checklist_max: null,
-      checklist_verdict: null,
-      trend: null,
+      fair_value: 450,
+      margin_of_safety_pct: 6.67,
+      pe: 35,
+      roe_pct: 30,
+      checklist_score: 4,
+      checklist_max: 8,
+      checklist_verdict: 'fair',
+      trend: 'mixed',
     },
   ],
 };
@@ -130,29 +130,21 @@ describe('Market screener page', () => {
 
   afterEach(cleanup);
 
-  it('renders the watchlist, summary and analysis', async () => {
+  it('renders the stock watchlist, summary and trend badges', async () => {
     render(Page);
 
     await screen.findByText('AAPL');
-    expect(screen.getByText('Market assets')).toBeTruthy();
+    expect(screen.getByText('Stocks')).toBeTruthy();
     expect(screen.getByText('Analysed')).toBeTruthy();
     expect(screen.getAllByText('Strong').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Growing').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Mixed').length).toBeGreaterThan(0);
     expect(screen.getByText('7/8')).toBeTruthy();
-    expect(screen.getAllByText('Not analysed').length).toBeGreaterThan(0);
-  });
-
-  it('filters the list', async () => {
-    render(Page);
-    await screen.findByText('AAPL');
-
-    await fireEvent.click(screen.getByLabelText('Held only'));
-    expect(screen.queryByText('Vanguard S&P 500')).toBeNull();
-    expect(screen.getByText('Apple Inc.')).toBeTruthy();
-
-    await fireEvent.click(screen.getByLabelText('Held only'));
-    await fireEvent.click(screen.getByLabelText('Analysed only'));
-    expect(screen.queryByText('Vanguard S&P 500')).toBeNull();
+    expect(screen.getByText('4/8')).toBeTruthy();
+    expect(screen.queryByText('Type')).toBeNull();
+    expect(screen.queryByText('Held')).toBeNull();
+    expect(screen.queryByPlaceholderText('Search ticker or name')).toBeNull();
+    expect(screen.queryByLabelText('Held only')).toBeNull();
   });
 
   it('opens the stock analysis modal with trends', async () => {

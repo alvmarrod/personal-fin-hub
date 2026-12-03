@@ -1,7 +1,7 @@
 # Tier 11 — Market Screener
 
-Fundamentals and valuation for the market-asset watchlist. The universe is every
-row in `market_assets`, held or watched. The analysis is read-only; the only
+Fundamentals and valuation for the stock watchlist. The universe is every
+`market_assets` row with `asset_type = STOCK`, held or watched. The analysis is read-only; the only
 stored data is the fundamentals cache.
 
 All use cases are implemented (BE 0.39.0 / FE 0.45.0). See `doc/plans/market_screener.md` for the full design
@@ -15,24 +15,26 @@ and `doc/calculations/finance.md` §19 for the formulas.
 
 ## UC-64: View market screener
 
-**Status**: ✅ implemented (BE 0.39.0 / FE 0.45.0).
+**Status**: ✅ implemented (BE 0.39.1 / FE 0.45.1).
 
-**Trigger**: The user opens `/screener`, or changes a filter or sort.
+**Trigger**: The user opens `/screener`, or changes the sort.
 
 **Modeling decision**:
 
-- The list contains every `market_assets` row, not only held positions. The Held
-  badge is profile-specific and comes from open positions (`net_quantity > 0`).
-- Stocks are analysed. Other asset types are listed as *Not analysed*.
+- The list contains every `market_assets` row with `asset_type = STOCK`, not only
+  held positions. The Held value is profile-specific, comes from open positions
+  (`net_quantity > 0`) and appears in the detail.
+- Other asset types are excluded from the screener. The single-asset detail
+  endpoint can still resolve one.
 - The response is derived on request from the cached fundamentals. Nothing is
   written.
 - The latest price comes from `prices`; `info.currentPrice` is a fallback.
 - The default order is checklist score descending, then margin of safety.
 - The screen does not convert amounts to the display currency.
 
-**Inputs**: the profile, the filters and the sort.
+**Inputs**: the profile and the sort.
 
-**Outputs**: the summary counts and the list items (price, fair value, margin,
+**Outputs**: the summary counts and the stock items (price, fair value, margin,
 ratios, checklist score, trend and verdict).
 
 **Formula**: `doc/calculations/finance.md` §19.
@@ -40,9 +42,9 @@ ratios, checklist score, trend and verdict).
 **Entities affected**: `market_assets`, `portfolio_assets`, `prices` and
 `market_fundamentals` (read only).
 
-**API** (planned): `GET /market/screener`.
+**API**: `GET /market/screener`.
 
-**UI pages** (planned): `/screener` under Investments.
+**UI pages**: `/screener` under Investments.
 
 **See**: `doc/plans/market_screener.md`, `doc/subsystems/views/screener.md`.
 
@@ -50,7 +52,7 @@ ratios, checklist score, trend and verdict).
 
 ## UC-65: Refresh market fundamentals
 
-**Status**: ✅ implemented (BE 0.39.0 / FE 0.45.0).
+**Status**: ✅ implemented (BE 0.39.1 / FE 0.45.1).
 
 **Trigger**: The user clicks *Refresh fundamentals* on the page, or refreshes one
 asset in the detail modal.
@@ -76,12 +78,12 @@ asset in the detail modal.
 
 **Entities affected**: `market_fundamentals` (write), `market_assets` (read).
 
-**API** (planned):
+**API**:
 
 - `POST /market/sync-fundamentals?full=false&pace=2&max_age_hours=168`
 - `POST /market/sync-fundamentals?market_code=AAPL`
 
-**UI pages** (planned): `/screener` — page refresh and per-asset refresh.
+**UI pages**: `/screener` — page refresh and per-asset refresh.
 
 **See**: `doc/plans/market_screener.md`, `doc/datasources/market_api.md`.
 
@@ -89,7 +91,7 @@ asset in the detail modal.
 
 ## UC-66: Assess a stock
 
-**Status**: ✅ implemented (BE 0.39.0 / FE 0.45.0).
+**Status**: ✅ implemented (BE 0.39.1 / FE 0.45.1).
 
 **Trigger**: The user opens an asset row in the screener.
 
@@ -106,8 +108,13 @@ asset in the detail modal.
   last up to five annual years. The provider usually returns four. Fewer than
   three usable years gives `insufficient`.
 - The trend verdicts are `growing`, `stable`, `declining`, `improving`,
-  `deteriorating`, `volatile` or `insufficient`.
+  `deteriorating`, `volatile` or `insufficient`. The overall trend can also be
+  `mixed`.
 - The overall business trend combines the five metrics.
+- Split-aware per-share valuation is deferred. The five-year trends are not
+  per-share. The fair value uses the provider's trailing EPS; the follow-up must
+  cross-check it against `price / trailingPE` and handle splits. 8001.T is the
+  reference example.
 - Monetary values are native-currency and are masked in privacy mode.
   Percentages stay visible.
 
@@ -121,9 +128,9 @@ criteria array and the trends object.
 **Entities affected**: `market_fundamentals`, `prices` and `market_assets` (read
 only).
 
-**API** (planned): `GET /market/screener/{market_code}`.
+**API**: `GET /market/screener/{market_code}`.
 
-**UI pages** (planned): `/screener` — detail modal.
+**UI pages**: `/screener` — detail modal.
 
 **See**: `doc/plans/market_screener.md`, `doc/subsystems/views/screener.md`,
 `doc/calculations/finance.md` §19.

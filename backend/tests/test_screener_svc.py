@@ -201,12 +201,13 @@ class TestScreenerReads(unittest.TestCase):
     def test_list_screener(self):
         result = screener_svc.list_screener()
 
-        self.assertEqual(result.counts.total, 2)
+        self.assertEqual(result.counts.total, 1)
         self.assertEqual(result.counts.stocks, 1)
         self.assertEqual(result.counts.analysed, 1)
         self.assertIsNotNone(result.as_of)
 
         items = {item.market_code: item for item in result.items}
+        self.assertNotIn("VOO", items)
         self.assertTrue(items["AAPL"].held)
         self.assertTrue(items["AAPL"].has_fundamentals)
         assert items["AAPL"].price is not None
@@ -216,10 +217,6 @@ class TestScreenerReads(unittest.TestCase):
         self.assertEqual(items["AAPL"].checklist_score, 7)
         self.assertEqual(items["AAPL"].checklist_verdict, "strong")
         self.assertEqual(items["AAPL"].trend, "growing")
-
-        self.assertFalse(items["VOO"].has_fundamentals)
-        self.assertFalse(items["VOO"].held)
-        self.assertIsNone(items["VOO"].checklist_score)
 
     def test_detail(self):
         detail = screener_svc.get_analysis("AAPL")

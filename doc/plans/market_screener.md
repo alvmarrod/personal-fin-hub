@@ -1,6 +1,6 @@
 # Plan — Market Screener
 
-**Status**: implemented (BE 0.39.0 / FE 0.45.0).
+**Status**: implemented (BE 0.39.1 / FE 0.45.1).
 **Source** (planned): `backend/services/fundamentals_sync_svc.py`,
 `backend/services/screener_svc.py`, `backend/routes/market.py`,
 `frontend/src/routes/screener/+page.svelte`.
@@ -9,8 +9,8 @@ flag), `prices` (the latest price), `currencies`, and the external Market API.
 
 ## Purpose
 
-Give a profile one place to review the fundamentals and valuation of every asset
-in the market-asset watchlist, whether it is held or only watched.
+Give a profile one place to review the fundamentals and valuation of every stock
+in the stock watchlist, whether it is held or only watched.
 
 Per asset, the view shows:
 
@@ -27,8 +27,8 @@ request count bounded and matches the rate-limit constraints of the price sync.
 - No whole-market discovery or scan.
 - No investment advice, recommendations or automatic orders.
 - No tax, fee or portfolio-return modelling in this view.
-- No ETF, fund or crypto fundamentals in v1. They stay in the list as
-  *Not analysed*.
+- No ETF, fund or crypto fundamentals in v1. They are excluded from the
+  screener.
 - No top picks in v1. The ranking idea is recorded as a future extension.
 - No intraday analysis or price prediction.
 - No extra Market API requests for calculated fields. The engine derives them
@@ -39,7 +39,7 @@ request count bounded and matches the rate-limit constraints of the price sync.
 | Term | Definition |
 |---|---|
 | **Market asset** | A ticker registered in `market_assets`. It can be held or only watched. |
-| **Watchlist** | Every row in `market_assets`. It is the screener universe. |
+| **Watchlist** | Every `STOCK` row in `market_assets`. It is the screener universe. |
 | **Held** | The profile has an open position in the asset (`net_quantity > 0`). |
 | **Fundamentals** | Reported business data: revenue, profit, cash flow, balance sheet, valuation ratios. |
 | **Fair value** | An estimate of the value of one share, from the Graham/Buffett formula in this document. |
@@ -55,21 +55,21 @@ request count bounded and matches the rate-limit constraints of the price sync.
 | **FCF** | Free cash flow: operating cash flow minus capital expenditure. |
 | **CAGR** | Compound annual growth rate over the trend window. |
 | **Checklist score** | Passed criteria divided by available criteria. Unknown criteria do not count. |
-| **Trend verdict** | `growing`, `stable`, `declining`, `improving`, `deteriorating`, `volatile` or `insufficient`. |
+| **Trend verdict** | `growing`, `stable`, `mixed`, `declining`, `improving`, `deteriorating`, `volatile` or `insufficient`. |
 | **Stale** | The cached fundamentals are older than the freshness window (7 days by default). |
 | **Circuit breaker** | The existing protection that fails fast when the Market API is unavailable. |
 
 ## Universe
 
-- The list contains every row in `market_assets`. It is global market metadata,
-  like prices and currencies.
-- A profile-specific **Held** badge comes from the open positions: an active
-  portfolio asset with `net_quantity > 0`.
-- An asset with no open position still appears, marked as watched.
-- `asset_type = STOCK` gets the full analysis.
-- Other types (ETF, ETC, FUND, INDEX FUND, CURRENCY, CRYPTO, OTHER) appear in the
-  list but show **Not analysed**. The provider does not expose comparable
-  fundamentals for them. A type filter hides them.
+- The list contains every `market_assets` row with `asset_type = STOCK`. The
+  table is global market metadata, like prices and currencies.
+- A profile-specific **Held** value comes from the open positions: an active
+  portfolio asset with `net_quantity > 0`. The table no longer shows it; the
+  detail modal does.
+- A stock with no open position still appears as watched.
+- Other types (ETF, ETC, FUND, INDEX FUND, CURRENCY, CRYPTO, OTHER) are excluded
+  from the screener. The single-asset detail endpoint can still resolve one, but
+  the page does not list it.
 
 ## Data source and rate limits
 
@@ -406,16 +406,15 @@ One page, `/screener`, under **Investments**.
 ```text
 Market Screener                              [Refresh fundamentals]  Native currencies
 
-[ Market assets 12 ] [ Analysed 9 ] [ Below fair value 4 ] [ Avg score 5.4/8 ]
+[ Stocks 12 ] [ Analysed 9 ] [ Below fair value 4 ] [ Avg score 5.4/8 ]
 
-[ Search ] [ Type: All ] [ Held only ] [ Analysed only ] [ Verdict: All ]
-
-Ticker / Name      Type   Held  Price   Fair value  Margin  P/E  ROE   Score  Trend    Verdict
-AAPL Apple Inc.    STOCK  Held  250.00  280.00      +10.7%  30   150%  5/8    Growing  Good
+Ticker / Name      Price   Fair value  Margin  P/E  ROE   Score  Trend    Verdict
+AAPL Apple Inc.    250.00  280.00      +10.7%  30   150%  5/8    Growing  Good
 ...
 ```
 
-- Summary cards are unitless counts or ratios.
+- Summary cards are unitless counts or ratios. The first card counts stocks.
+- There is no filter bar.
 - The table is sortable. Default sort is checklist score descending, then margin
   of safety.
 - Row click opens the detail modal:
@@ -425,14 +424,13 @@ AAPL Apple Inc.    STOCK  Held  250.00  280.00      +10.7%  30   150%  5/8    Gr
   - eight-criterion checklist;
   - five-year trends table with sparklines;
   - fetch date, price source and a per-asset refresh.
-- Non-stocks and assets without fundamentals show *Not analysed* or *Not
-  fetched*.
+- Stocks without fundamentals show *Not fetched*.
 - Privacy mode masks monetary values. Ratios, percentages and trend sparklines
   stay visible.
 - Stale badge when `fetched_at` is older than 7 days.
 - API outage: cached data stays visible with a warning. The refresh reports the
   circuit state.
-- Empty state when the watchlist is empty, with a link to Market Assets.
+- Empty state when the watchlist has no stocks, with a link to Market Assets.
 
 ## Top picks (deferred)
 
@@ -447,11 +445,11 @@ model or ML is optional and is not part of this plan.
 
 | Case | Behaviour |
 |---|---|
-| No market assets | Empty state with a link to Market Assets. |
+| No stock assets | Empty state with a link to Market Assets. |
 | No fundamentals for a stock | *Not fetched*; the refresh fetches it. |
 | Fundamentals older than 7 days | *Stale* badge; the cache stays visible. |
 | Market API circuit open | Warning; cached data stays; refresh returns `circuit_open`. |
-| Non-stock asset | Listed; *Not analysed*. |
+| Non-stock asset | Excluded from the list. The detail endpoint still resolves it. |
 | No stored price | Use `info.currentPrice`; mark the source. |
 | No price at all | Price and margin show *—*. |
 | EPS or growth not positive | Fair value unavailable; the checklist marks the margin criterion unknown. |
@@ -459,7 +457,7 @@ model or ML is optional and is not part of this plan.
 | Fewer than three years | Trend verdict `insufficient`. |
 | Privacy mode | Amounts masked; ratios and percentages visible. |
 | Display currency | Not applied to the screener values; the asset currency is shown. |
-| Profile switch | The watchlist is global; the Held badge follows the profile. |
+| Profile switch | The watchlist is global; the detail Held value follows the profile. |
 
 ## Test plan
 
@@ -469,8 +467,9 @@ model or ML is optional and is not part of this plan.
 - Fair value unavailable for non-positive EPS or growth.
 - Checklist passes, fails, unknown exclusion, score and verdict thresholds.
 - Trend extraction for revenue, net income, FCF, net margin and ROE.
-- Trend verdicts: growing, stable, declining, volatile, insufficient.
+- Trend verdicts: growing, stable, mixed, declining, volatile, insufficient.
 - Overall trend: growing, stable, mixed, deteriorating, insufficient.
+- The list excludes non-stock market assets.
 - Sync: one request per stock, freshness skip, pacing call, per-item error,
   circuit open, single-flight busy.
 - Routes: list, detail, sync, 404 for an unknown market code.
@@ -479,8 +478,9 @@ model or ML is optional and is not part of this plan.
 
 **Frontend**
 
-- Page loads cached items and summary counts.
-- Type, held, analysed, verdict and search filters.
+- Page loads stock items and summary counts.
+- No filter bar, and no Type or Held columns.
+- Mixed trend shows the localized label and badge.
 - Sort by score and margin.
 - Detail modal renders fundamentals, fair value, checklist and trends.
 - Sparkline renders for each trend metric.
@@ -498,13 +498,13 @@ model or ML is optional and is not part of this plan.
    updates.
 2. Backend: migration, sync service, analysis service, routes and tests.
 3. Frontend: page, table, detail modal, trends, sparkline, i18n and tests.
-4. Versions: BE `0.39.0`, FE `0.45.0`. One changelog entry per service.
+4. Versions: BE `0.39.1`, FE `0.45.1`. One changelog entry per service.
 
 ## Decisions log
 
-1. **Universe is the watchlist.** Every market asset, held or watched. The Held
-   badge is profile-specific.
-2. **Stocks only are analysed.** Other asset types are listed as *Not analysed*.
+1. **Universe is the stock watchlist.** Every `STOCK` market asset, held or
+   watched. The Held value is profile-specific and appears in the detail.
+2. **Stocks only are listed.** Other asset types are excluded from the screener.
 3. **One request per stock.** The analysis is derived from the cached full
    payload. The provider's per-field calculated values are not fetched.
 4. **Manual refresh with a 7-day cache.** No auto-sync on page open. 2-second
@@ -520,3 +520,25 @@ model or ML is optional and is not part of this plan.
 9. **Top picks deferred.** The first version sorts by score and margin.
 10. **Sidebar under Investments.** The screener sits with Portfolio Assets,
     Dividends, Performance and Strategy.
+
+11. **Split-aware per-share valuation is deferred.** The five-year trends are
+    revenue, net income, FCF, net margin and ROE; none are per-share, so splits
+    do not distort them. The fair value still uses the provider's trailing EPS.
+    The follow-up must cross-check it against `price / trailingPE` and adjust any
+    future per-share history for splits. 8001.T is the reference example.
+
+## Deferred: split-aware per-share valuation
+
+The current five-year trends are not per-share, so stock splits do not affect
+them. The fair value is the exception: it uses `info.trailingEps`, and we do not
+apply a split adjustment of our own.
+
+The follow-up must:
+
+- cross-check `trailingEps` with `price / trailingPE`;
+- prefer a split-adjusted EPS when they disagree;
+- adjust any future EPS or dividend-per-share trend for splits;
+- normalize or cap the growth input;
+- flag outlier fair values instead of showing them silently.
+
+8001.T is the reference example: it had a split in the last two years.

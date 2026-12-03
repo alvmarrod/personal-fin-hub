@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.39.1] — 2026-12-03
+
+### Changed
+
+- **Market screener list**: `GET /market/screener` now returns only stock market assets. ETFs, funds and other types are excluded from the counts and the table. The single-asset detail endpoint still resolves any market asset.
+
 ## [0.39.0] — 2026-12-02
 
 ### Added

@@ -593,7 +593,7 @@ def _item(asset: dict, price_row: dict | None, fundamentals_row: dict | None, he
 
 def list_screener() -> ScreenerResponse:
     conn = get_db()
-    assets = queries.get_all_market_assets(conn)
+    assets = [asset for asset in queries.get_all_market_assets(conn) if asset["asset_type"] == "STOCK"]
     prices = {row["market_code"]: row for row in get_latest_prices(conn)}
     fundamentals = {row["market_code"]: row for row in queries.list_market_fundamentals(conn)}
     held = _held_codes(conn)

@@ -188,13 +188,12 @@ is pure; the view stores only optional named scenario inputs. See
 
 ## Market Screener (`/screener`)
 
-Implemented. The universe is every market asset, held or watched. Stocks are
-analysed; other types are listed as *Not analysed*. Amounts stay in the asset's
-native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.
+Implemented. The universe is every stock market asset, held or watched. Other
+types are excluded. Amounts stay in the asset's native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.
 
 | Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
 |-----------|--------------|--------------------------------|--------|----------------------|
-| Summary card | Market assets / Analysed | Counts, not a calculation | ✅ | `services/screener_svc.py` (`list_screener`) counts. |
+| Summary card | Stocks / Analysed | Counts, not a calculation | ✅ | `services/screener_svc.py` (`list_screener`) counts. |
 | Summary card | Below fair value | §19.2 | ✅ | Items with a positive margin of safety. |
 | Summary card | Average score | §19.3 | ✅ | Mean checklist score over analysed stocks, scaled to 8. |
 | Table column | Price / Fair value / Margin | §19.2 | ✅ | Latest `prices` row and `screener_svc` fair value. |

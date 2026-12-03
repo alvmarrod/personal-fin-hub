@@ -1,6 +1,6 @@
 # View: Market Screener (`/screener`)
 
-**Status**: implemented (BE 0.39.0 / FE 0.45.0).
+**Status**: implemented (BE 0.39.1 / FE 0.45.1).
 **Source** (planned): `frontend/src/routes/screener/+page.svelte`,
 `lib/components/modals/StockAnalysisModal.svelte`,
 `lib/components/Sparkline.svelte`.
@@ -13,46 +13,39 @@ Design record: `doc/plans/market_screener.md`. UC-64 to UC-66.
 Market Screener                              [Refresh fundamentals]  Native currencies
 
 +----------------+----------------+----------------+----------------+
-| Market assets  | Analysed       | Below fair     | Average score  |
+| Stocks         | Analysed       | Below fair     | Average score  |
 | 12             | 9              | value 4        | 5.4 / 8        |
 +----------------+----------------+----------------+----------------+
 
-[ Search ] [ Type: All ] [ Held only ] [ Analysed only ] [ Verdict: All ]
-
-Ticker / Name      Type   Held  Price   Fair value  Margin   P/E   ROE    Score  Trend    Verdict
-AAPL  Apple Inc.   STOCK  Held  250.00  280.00      +10.7%   30    150%   5/8    Growing  Good
-MSFT  Microsoft    STOCK  -     420.00  450.00      +6.7%    35    30%    5/8    Stable   Fair
-VOO   Vanguard     ETF    Held  --      --          --       --    --     --     --       Not analysed
+Ticker / Name      Price   Fair value  Margin   P/E   ROE    Score  Trend    Verdict
+AAPL  Apple Inc.   250.00  280.00      +10.7%   30    150%   5/8    Growing  Good
+MSFT  Microsoft    420.00  450.00      +6.7%    35    30%    5/8    Stable   Fair
 ```
 
-Below 900px the summary cards stack, the filters wrap, and the table scrolls
-horizontally.
+Below 900px the summary cards stack and the table scrolls horizontally.
 
 ## Data
 
-- `GET /market/screener` — summary counts and one item per market asset.
+- `GET /market/screener` — summary counts and one item per stock market asset.
 - `GET /market/screener/{market_code}` — the detail.
 - `POST /market/sync-fundamentals` — bulk or per-asset refresh.
 
 The page does not apply the global display currency. The asset currency is shown
-next to the monetary values. The Held badge is profile-specific.
+next to the monetary values. The Held value is profile-specific and appears in
+the detail modal.
 
 ## Summary cards
 
 | Card | Value |
 |---|---|
-| Market assets | Number of rows in the watchlist |
+| Stocks | Number of stock rows in the watchlist |
 | Analysed | Stocks with cached fundamentals |
 | Below fair value | Items with a positive margin of safety |
 | Average score | Mean checklist score of the analysed stocks |
 
-## Filters and sort
+## Sort
 
-- Search by ticker or name.
-- Type filter: All, Stock, ETF, ETC, Fund, Index fund, Crypto, Other.
-- Held only.
-- Analysed only.
-- Verdict filter: All, Strong, Good, Fair, Weak, Insufficient, Not analysed.
+- There is no filter bar.
 - Sortable columns. Default: score descending, then margin of safety.
 
 ## Table
@@ -60,8 +53,6 @@ next to the monetary values. The Held badge is profile-specific.
 | Column | Content |
 |---|---|
 | Ticker / Name | Ticker and company name |
-| Type | Asset type badge |
-| Held | Profile open position badge |
 | Price | Latest price, native currency |
 | Fair value | Intrinsic value, or `—` |
 | Margin | Discount to fair value |
@@ -71,8 +62,18 @@ next to the monetary values. The Held badge is profile-specific.
 | Trend | Overall five-year trend |
 | Verdict | Checklist verdict |
 
-Non-stock assets and stocks without fundamentals show `—` in the analysis
-columns, with *Not analysed* or *Not fetched* in the verdict.
+Stocks without fundamentals show `—` in the analysis columns, with *Not
+fetched* in the verdict. Non-stock assets are not listed.
+
+## Trend badges
+
+| Values | Badge |
+|---|---|
+| `growing`, `improving` | Green |
+| `stable` | Blue |
+| `mixed`, `volatile` | Orange |
+| `declining`, `deteriorating` | Red |
+| `insufficient` | Muted |
 
 ## Detail modal
 
@@ -145,17 +146,17 @@ Educational analysis, not investment advice.
 
 | Case | Behaviour |
 |---|---|
-| Empty watchlist | Empty state with a link to Market Assets. |
+| No stocks in the watchlist | Empty state with a link to Market Assets. |
 | No fundamentals | *Not fetched*; the refresh fetches it. |
 | Stale fundamentals | Badge with the fetch date; keep the cache. |
 | Circuit open | Warning; keep cached data; the refresh reports the state. |
-| Non-stock asset | *Not analysed*; the analysis columns are empty. |
+| Non-stock asset | Excluded from the list. The detail endpoint still resolves it. |
 | No price | Use `info.currentPrice`; if none, show `—`. |
 | Fair value unavailable | Show `—` and the reason in the detail. |
 | Fewer than three trend years | Trend shows *Insufficient*. |
 | Privacy mode | Amounts masked; ratios and sparklines visible. |
 | Display currency | The page keeps native currencies. |
-| Profile switch | The watchlist stays; the Held badge changes with the profile. |
+| Profile switch | The watchlist stays; the detail Held value changes with the profile. |
 
 ## Out of scope
 
@@ -164,4 +165,5 @@ Educational analysis, not investment advice.
 - Top picks or a ranking model.
 - Automatic refresh on page open.
 - Display-currency conversion of per-share values.
+- Split-aware per-share valuation (deferred; see the design record).
 - Intraday analysis or price prediction.
