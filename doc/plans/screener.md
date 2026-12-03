@@ -1,6 +1,6 @@
 # Plan — Screener
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: implemented (BE 0.41.0 / FE 0.48.2).
 **Source**: `backend/services/screener_svc.py`, `backend/routes/screener.py`,
 `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`.
@@ -140,7 +140,8 @@ The full definition and the k-means detail are in `doc/calculations/finance.md`
 
 - text search over ticker, name and sector;
 - inclusive numeric min/max per column;
-- one category filter per categorical column (sector, recommendation, trend).
+- one category filter per categorical column (recommendation, trend) plus a
+  sector select under the ticker search.
 
 A row with a missing value is excluded when a numeric filter is active.
 
@@ -148,9 +149,15 @@ A row with a missing value is excluded when a numeric filter is active.
 
 - **band**: green → yellow → red, or the reverse;
 - **value**: numeric ascending/descending;
-- **category**: best first or worst first (recommendation, trend).
+- **category**: best first or worst first (recommendation, trend). Category
+  fields show only these two directions. Recommendation order is Strong Buy >
+  Buy > Hold > None > Sell > Strong Sell; missing, empty and `none` count as
+  None. Overall trend order is Growing > Stable > Mixed > Deteriorating >
+  Insufficient, with insufficient last; the overall filter lists only those
+  five values.
 
-Layers apply in order, with a stable ticker tie-break. Nulls always sort last.
+Layers apply in order, with a stable ticker tie-break. Nulls sort last, except
+the ranked recommendation None.
 This reproduces the spreadsheet workflow: *prioritize green ROE, then sort by
 margin of safety*.
 
@@ -197,13 +204,16 @@ One page, `/screener`, under **Investments**.
 - Import panel: universe name, ticker textarea, replace toggle.
 - Quick add: one ticker added to the current universe; the page reloads the
   rows and starts the background sync, which fetches only the missing symbol.
-- Filter row under the header: min/max inputs, category selects.
+- Filter row under the header: min/max inputs, category selects and a sector
+  select under the ticker search.
 - Quality filters: each criterion `Any / Pass / Fail`, plus the overall trend.
 - Sort panel: ordered layers with add/move/remove.
 - Column picker.
-- Quality rail: eight criterion dots, score and verdict per row.
-- Trends rail: overall verdict plus five metric verdict bars per row.
-- Table: ticker/name, grouped columns, banded cells, badges.
+- Quality rail: 4×2 criterion dots and `7/8 Strong` per row.
+- Trends rail: five metric verdict bars plus the overall verdict per row.
+- Table: ticker/name/sector in one cell, compact rails, banded cells, badges.
+- The compact layout trades width for taller rows; the Sector column is gone
+  and its filter lives under the ticker search.
 - Row click or chevron expands the full analysis inline; multiple rows can stay
   open and the detail is cached per symbol. The screener does not use the
   analysis modal.

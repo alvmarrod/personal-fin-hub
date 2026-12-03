@@ -1,6 +1,6 @@
 # View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: implemented (BE 0.41.0 / FE 0.48.2).
 **Source**: `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`,
 `frontend/src/lib/api/screener.js`.
@@ -22,9 +22,12 @@ Screener
 ├─────────────────────────────────────────────────────────────────┤
 │ Search... [Filters] [Quality filters] [Sort] [Columns]          │
 │                                                                 │
-│ ▸ Ticker / Name | Sector | Quality | Trends | Stock price 1y ... │
-│ ▸ AAPL Apple   | Tech   | ●●●●●●●○ 7/8 | Growing · ▮▮▮▮▮ | +23.9%│
-│ ▾ MSFT Microsoft| Tech  | ●●●●●●○○ 6/8 | Mixed · ▮▮▮▮▯   | -5%   │
+│ Ticker / Name    | Quality | Trends | 1y ...                   │
+│ ▸ AAPL           | ●●●●    | ▮▮▮▮▮  | +23.9%                    │
+│   Apple Inc.     | ●●●●    | Growing|                           │
+│   Technology     | 7/8 Strong |     |                           │
+│ ▾ MSFT           | ●●●●    | ▮▮▮▮▯  | -5%                       │
+│   Microsoft Corp.| ●●●○    | Mixed  |                           │
 │   ┌ full checklist + five-year trends + fair value ───────────┐ │
 │   └───────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────┘
@@ -75,7 +78,8 @@ The table and its universe are one visible block.
 Under each column:
 
 - numeric min/max inputs (inclusive);
-- a select for sector, recommendation and trend.
+- a select for recommendation and trend;
+- a sector select under the ticker search.
 
 A row with a missing value is excluded when its numeric filter is active.
 
@@ -90,24 +94,33 @@ An ordered list of layers. Each layer has a field and a mode:
 
 - **value**: low to high or high to low;
 - **band**: green first or red first (clustered fields only);
-- **category**: best first or worst first (recommendation, trend).
+- **category**: best first or worst first (recommendation, trend). Category
+  fields do not offer numeric directions. Recommendation order is **Strong Buy
+  > Buy > Hold > None > Sell > Strong Sell**; missing, empty and literal `none`
+  count as None, and `outperform`/`underperform` map to Buy/Sell.
+- **Overall trend order**: Growing > Stable > Mixed > Deteriorating >
+  Insufficient, with insufficient last. The overall trend filter lists only
+  those five values; the metric-level improving/volatile/declining remain on
+  the five bars and are not overall trend options.
 
 Layers can be added, moved up/down and removed. The first layer is the primary
-sort; later layers break ties. Ticker is the final tie-break. Nulls always sort
-last.
+sort; later layers break ties. Ticker is the final tie-break. Nulls sort last,
+except the ranked recommendation None.
 
 ## Table
 
-- Ticker and name are sticky on the left.
-- Columns default to Sector, Quality, Trends, Stock price 1y, Debt/equity, ROE,
-  Revenue, Operating margin, P/E, PEG, Recommendation, Risk (1–10) and Target %.
-- Sector sits immediately after the ticker column.
-- **Quality** shows eight criterion dots (green/red/gray), the score and the
-  verdict; each dot has a value/threshold/pass tooltip.
-- **Trends** shows the overall verdict and five metric verdict bars (revenue,
-  net income, FCF, net margin, ROE); each bar has a tooltip.
-- `Stock price 1y` is the 1-year price return; `Revenue` is the revenue growth
-  rate (TTM YoY). Both labels carry a tooltip.
+- Ticker, name and sector are sticky on the left in one cell; the expand
+  chevron sits in that cell.
+- Columns default to Quality, Trends, 1y, Debt/equity, ROE, Revenue, Operating
+  margin, P/E, PEG, Recommendation, Risk and Target %.
+- **Quality** shows a 4×2 dot grid (green/red/gray) and `7/8 Strong`; each dot
+  has a value/threshold/pass tooltip.
+- **Trends** shows five metric verdict bars (revenue, net income, FCF, net
+  margin, ROE) with the overall verdict below; each bar has a tooltip.
+- `1y` is the 1-year price return; `Revenue` is the revenue growth rate (TTM
+  YoY). The short headers carry the full names in their tooltips.
+- The compact layout trades horizontal width for taller rows: the ticker,
+  Quality and Trends cells are about three lines.
 - The column picker adds the rest: price, market cap, beta, ROIC, net margin,
   earnings growth, FCF margin, dividend yield, forward P/E, fair value, margin
   of safety, checklist score and trend.

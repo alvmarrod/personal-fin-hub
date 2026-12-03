@@ -2,6 +2,15 @@
 
 All notable changes to the frontend service.
 
+## [0.48.2] — 2026-12-03
+
+### Fixed
+
+- **Screener category sort**: Trend and Recommendation show only Best first / Worst first, and the label now matches the actual direction. Previously "High to low" was silently converted to category order and labeled "Worst first" while sorting best first.
+- **Recommendation order**: Strong Buy > Buy > Hold > None > Sell > Strong Sell. Missing, empty and literal `none` values count as None; `outperform`/`underperform` map to Buy/Sell.
+- **Overall trend order**: the Trends sort is Growing > Stable > Mixed > Deteriorating > Insufficient, with insufficient last. The overall trend filter lists only those five values; the metric-level improving/volatile/declining stay on the five bars.
+- **Compact screener table**: Sector moves under the ticker/name, the expander moves into the ticker cell, Quality shows a 4×2 dot grid plus `7/8 Strong`, Trends shows the bars plus the verdict, and the headers/padding are tighter. The Sector filter stays in the filter row.
+
 ## [0.48.1] — 2026-12-03
 
 ### Fixed

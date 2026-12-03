@@ -244,14 +244,17 @@ describe('Screener page', () => {
 
     expect(screen.getByRole('heading', { name: 'S&P 500' })).toBeTruthy();
     expect(screen.getByText('Switch universe')).toBeTruthy();
-    expect(screen.getByText('Stock price 1y')).toBeTruthy();
+    expect(screen.getByText('1y')).toBeTruthy();
     expect(screen.getByText('Revenue')).toBeTruthy();
+    expect(screen.getAllByText('Technology')).toHaveLength(2);
 
     const headers = screen.getAllByRole('columnheader');
-    expect(headers[1].textContent).toContain('Ticker / Name');
-    expect(headers[2].textContent).toContain('Sector');
-    expect(headers[3].textContent).toContain('Quality');
-    expect(headers[4].textContent).toContain('Trends');
+    expect(headers[0].textContent).toContain('Ticker / Name');
+    expect(headers[1].textContent).toContain('Quality');
+    expect(headers[2].textContent).toContain('Trends');
+    expect(headers[3].textContent).toContain('1y');
+    expect(headers[3].getAttribute('title')).toContain('Stock price 1y');
+    expect(screen.queryByText('Sector')).toBeNull();
   });
 
   it('quick-adds a ticker to the current universe', async () => {
@@ -266,6 +269,37 @@ describe('Screener page', () => {
 
     await waitFor(() => expect(screenerMock.importSymbols).toHaveBeenCalledWith('S&P 500', 'NVDA', false));
     await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith('S&P 500'));
+  });
+
+  it('limits the overall trend filter to the overall values', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Quality filters' }));
+    const trend = screen.getByLabelText('Trend');
+
+    expect([...trend.options].map((option) => option.textContent)).toEqual([
+      'Any',
+      'Growing',
+      'Stable',
+      'Mixed',
+      'Deteriorating',
+      'Insufficient',
+    ]);
+  });
+
+  it('uses category labels when sorting by trend', async () => {
+    const { container } = render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
+    await fireEvent.change(screen.getByLabelText('Field'), { target: { value: 'trend' } });
+
+    const order = screen.getByLabelText('Order');
+    expect([...order.options].map((option) => option.textContent)).toEqual(['Best first', 'Worst first']);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Add layer' }));
+    expect(container.querySelector('.sort-dir')?.textContent).toContain('Best first');
   });
 
   it('explains an existing ticker instead of adding it twice', async () => {
@@ -294,6 +328,19 @@ describe('Screener page', () => {
     expect(screenerMock.importSymbols).not.toHaveBeenCalled();
   });
 
+  it('filters the rows by sector', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'Financials' } });
+
+    expect(screen.getByText('JPM')).toBeTruthy();
+    expect(screen.queryByText('AAPL')).toBeNull();
+    expect(screen.queryByText('MSFT')).toBeNull();
+    expect(screen.getByText('1 of 3 rows')).toBeTruthy();
+  });
+
   it('filters the rows by text', async () => {
     render(Page);
     await screen.findByText('AAPL');
@@ -313,6 +360,7 @@ describe('Screener page', () => {
 
     expect(container.querySelectorAll('.quality-dot')).toHaveLength(24);
     expect(container.querySelectorAll('.trend-bar')).toHaveLength(15);
+    expect(screen.getByText(/8\/8/)).toBeTruthy();
   });
 
   it('filters the rows by a checklist criterion', async () => {

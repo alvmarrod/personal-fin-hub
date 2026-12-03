@@ -10,7 +10,9 @@
     SCREENER_STATE_VERSION,
     applyFilters,
     bandFor,
+    buildSortLayer,
     computeBands,
+    sortLabelKey,
     sortRows,
   } from '$lib/utils/screening.js';
   import PageHeader from '$lib/components/PageHeader.svelte';
@@ -21,14 +23,15 @@
   import { CRITERION_KEYS, TREND_METRICS } from '$lib/utils/analysisKeys.js';
 
   const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$/;
-  const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell'];
-  const TREND_OPTIONS = ['growing', 'improving', 'stable', 'mixed', 'volatile', 'declining', 'deteriorating', 'insufficient'];
+  const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'none', 'sell', 'strong_sell'];
+  const TREND_OPTIONS = ['growing', 'stable', 'mixed', 'deteriorating', 'insufficient'];
   const REC_KEYS = {
     strong_buy: 'screener.rec.strongBuy',
     buy: 'screener.rec.buy',
     hold: 'screener.rec.hold',
     sell: 'screener.rec.sell',
     strong_sell: 'screener.rec.strongSell',
+    none: 'screener.rec.none',
     outperform: 'screener.rec.buy',
     underperform: 'screener.rec.sell',
   };
@@ -431,13 +434,8 @@
     const isCategory = fieldMap[fieldKey]?.band === 'category';
     const mode = isCategory ? 'category' : 'value';
     const existing = sortLayers.find((layer) => layer.field === fieldKey && layer.mode === mode);
-    const dir = existing
-      ? existing.dir === 'asc'
-        ? 'desc'
-        : 'asc'
-      : isCategory || fieldMap[fieldKey]?.format === 'text'
-        ? 'asc'
-        : 'desc';
+    const defaultDir = fieldMap[fieldKey]?.format === 'text' && !isCategory ? 'asc' : 'desc';
+    const dir = existing ? (existing.dir === 'asc' ? 'desc' : 'asc') : defaultDir;
     sortLayers = [
       { field: fieldKey, mode, dir },
       ...sortLayers.filter((layer) => !(layer.field === fieldKey && layer.mode === mode)),
@@ -450,20 +448,14 @@
     return layer.dir === 'asc' ? '▲' : '▼';
   }
 
+  function setSortField(value) {
+    sortField = value;
+    sortMode = fieldMap[value]?.band === 'category' ? 'category-best' : 'value-desc';
+  }
+
   function addSort() {
-    const field = fieldMap[sortField];
-    if (!field) return;
-    let mode = field.band === 'category' ? 'category' : 'value';
-    let dir = 'desc';
-    if (sortMode === 'value-asc' || sortMode === 'category-asc') dir = 'asc';
-    else if (sortMode === 'band-green') {
-      mode = 'band';
-      dir = 'asc';
-    } else if (sortMode === 'band-red') {
-      mode = 'band';
-      dir = 'desc';
-    }
-    sortLayers = [...sortLayers, { field: sortField, mode, dir }];
+    const layer = buildSortLayer(fieldMap[sortField], sortMode);
+    if (layer) sortLayers = [...sortLayers, layer];
   }
 
   function removeSort(index) {
@@ -479,13 +471,7 @@
   }
 
   function sortLabel(layer) {
-    if (layer.mode === 'band') {
-      return layer.dir === 'asc' ? t('screener.sort.bandGreen') : t('screener.sort.bandRed');
-    }
-    if (layer.mode === 'category') {
-      return layer.dir === 'asc' ? t('screener.sort.categoryAsc') : t('screener.sort.categoryDesc');
-    }
-    return layer.dir === 'asc' ? t('screener.sort.valueAsc') : t('screener.sort.valueDesc');
+    return t(sortLabelKey(layer));
   }
 
   function toggleColumn(key) {
@@ -504,6 +490,7 @@
 
   function headerTitle(field) {
     const parts = [];
+    if (field.shortLabelKey) parts.push(t(field.labelKey));
     if (field.hintKey) parts.push(t(field.hintKey));
     const band = bandTitle(field);
     if (band) parts.push(band);
@@ -533,18 +520,18 @@
     return `${criterionLabel(criterion.key)}: ${criterionValue(criterion)} · ${criterionState(criterion)}`;
   }
 
-  function checklistBadgeClass(value) {
-    if (value === 'strong' || value === 'good') return 'verdict-good';
-    if (value === 'fair') return 'verdict-warn';
-    if (value === 'weak') return 'verdict-bad';
-    return 'verdict-muted';
+  function checklistTextClass(value) {
+    if (value === 'strong' || value === 'good') return 'quality-good';
+    if (value === 'fair') return 'quality-warn';
+    if (value === 'weak') return 'quality-bad';
+    return 'quality-muted';
   }
 
-  function trendBadgeClass(value) {
-    if (value === 'growing' || value === 'improving') return 'verdict-good';
-    if (value === 'declining' || value === 'deteriorating') return 'verdict-bad';
-    if (value === 'stable' || value === 'mixed' || value === 'volatile') return 'verdict-warn';
-    return 'verdict-muted';
+  function trendTextClass(value) {
+    if (value === 'growing' || value === 'improving') return 'quality-good';
+    if (value === 'declining' || value === 'deteriorating') return 'quality-bad';
+    if (value === 'stable' || value === 'mixed' || value === 'volatile') return 'quality-warn';
+    return 'quality-muted';
   }
 
   function trendBarClass(value) {
@@ -707,22 +694,30 @@
         {#if !sortLayers.length}<p class="muted">{t('screener.sortHint')}</p>{/if}
       </div>
       <div class="sort-add">
-        <select bind:value={sortField}>
+        <select
+          value={sortField}
+          aria-label={t('screener.sortField')}
+          onchange={(event) => setSortField(event.target.value)}
+        >
           {#each SCREENER_FIELDS.filter((field) => field.band !== 'none') as field (field.key)}
             <option value={field.key}>{t(field.labelKey)}</option>
           {/each}
         </select>
-        <select bind:value={sortMode}>
-          <option value="value-desc">{t('screener.sort.valueDesc')}</option>
-          <option value="value-asc">{t('screener.sort.valueAsc')}</option>
-          {#if fieldMap[sortField]?.band === 'cluster'}
-            <option value="band-green">{t('screener.sort.bandGreen')}</option>
-            <option value="band-red">{t('screener.sort.bandRed')}</option>
-          {:else if fieldMap[sortField]?.band === 'category'}
-            <option value="category-asc">{t('screener.sort.categoryAsc')}</option>
-            <option value="category-desc">{t('screener.sort.categoryDesc')}</option>
-          {/if}
-        </select>
+        {#if fieldMap[sortField]?.band === 'category'}
+          <select bind:value={sortMode} aria-label={t('screener.sortMode')}>
+            <option value="category-best">{t('screener.sort.categoryAsc')}</option>
+            <option value="category-worst">{t('screener.sort.categoryDesc')}</option>
+          </select>
+        {:else}
+          <select bind:value={sortMode} aria-label={t('screener.sortMode')}>
+            <option value="value-desc">{t('screener.sort.valueDesc')}</option>
+            <option value="value-asc">{t('screener.sort.valueAsc')}</option>
+            {#if fieldMap[sortField]?.band === 'cluster'}
+              <option value="band-green">{t('screener.sort.bandGreen')}</option>
+              <option value="band-red">{t('screener.sort.bandRed')}</option>
+            {/if}
+          </select>
+        {/if}
         <Button size="sm" onclick={addSort}>{t('screener.addSort')}</Button>
       </div>
     </section>
@@ -780,19 +775,17 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th class="expander-head"></th>
           <th class="asset-head">{t('analysis.table.asset')}</th>
           {#each columns as field (field.key)}
             <th class={alignClass(field)} title={headerTitle(field)}>
               <button type="button" class="th-sort" onclick={() => setSort(sortKeyFor(field))}>
-                {t(field.labelKey)}<span class="arrow">{sortIndicator(sortKeyFor(field))}</span>
+                {t(field.shortLabelKey ?? field.labelKey)}<span class="arrow">{sortIndicator(sortKeyFor(field))}</span>
               </button>
             </th>
           {/each}
         </tr>
         {#if showFilters}
           <tr class="filter-row">
-            <th class="expander-head"></th>
             <th>
               <input
                 type="search"
@@ -800,18 +793,21 @@
                 value={filters.text}
                 oninput={(event) => setText(event.target.value)}
               />
+              <select
+                aria-label={t('screener.column.sector')}
+                value={filters.categories.sector ?? ''}
+                onchange={(event) => setCategory('sector', event.target.value)}
+              >
+                <option value="">{t('screener.all')}</option>
+                {#each sectors as sector (sector)}
+                  <option value={sector}>{sector}</option>
+                {/each}
+              </select>
             </th>
             {#each columns as field (field.key)}
               <th class={alignClass(field)}>
                 {#if field.format === 'quality' || field.format === 'trends'}
                   <span class="filter-empty">—</span>
-                {:else if field.format === 'text'}
-                  <select value={filters.categories[field.key] ?? ''} onchange={(event) => setCategory(field.key, event.target.value)}>
-                    <option value="">{t('screener.all')}</option>
-                    {#each sectors as sector (sector)}
-                      <option value={sector}>{sector}</option>
-                    {/each}
-                  </select>
                 {:else if field.format === 'recommendation'}
                   <select value={filters.categories[field.key] ?? ''} onchange={(event) => setCategory(field.key, event.target.value)}>
                     <option value="">{t('screener.all')}</option>
@@ -850,29 +846,32 @@
       <tbody>
         {#each sorted as row (row.market_code)}
           <tr class="row" onclick={() => toggleDetail(row)}>
-            <td class="expander">
-              <button
-                type="button"
-                class="expand-btn"
-                aria-label={t(expanded[row.market_code] ? 'screener.collapse' : 'screener.expand')}
-                onclick={(event) => {
-                  event.stopPropagation();
-                  toggleDetail(row);
-                }}
-              >
-                {expanded[row.market_code] ? '▾' : '▸'}
-              </button>
-            </td>
             <td class="asset">
-              <span class="name">{row.market_code}</span>
-              <span class="desc">{row.name}</span>
-              {#if row.stale}<span class="badge verdict-warn">{t('analysis.stale')}</span>{/if}
+              <div class="asset-wrap">
+                <button
+                  type="button"
+                  class="expand-btn"
+                  aria-label={t(expanded[row.market_code] ? 'screener.collapse' : 'screener.expand')}
+                  onclick={(event) => {
+                    event.stopPropagation();
+                    toggleDetail(row);
+                  }}
+                >
+                  {expanded[row.market_code] ? '▾' : '▸'}
+                </button>
+                <div class="asset-info">
+                  <span class="name">{row.market_code}</span>
+                  <span class="desc">{row.name}</span>
+                  {#if row.sector}<span class="sector">{row.sector}</span>{/if}
+                  {#if row.stale}<span class="badge verdict-warn">{t('analysis.stale')}</span>{/if}
+                </div>
+              </div>
             </td>
             {#each columns as field (field.key)}
               <td class="{alignClass(field)} {cellClass(field, row)}">
                 {#if field.format === 'quality'}
-                  <div class="quality-cell">
-                    <div class="quality-rail">
+                  <div class="quality-compact">
+                    <div class="quality-dots">
                       {#each row.criteria ?? [] as criterion (criterion.key)}
                         <span
                           class="quality-dot {criterion.passed === true ? 'pass' : criterion.passed === false ? 'fail' : 'unknown'}"
@@ -880,16 +879,15 @@
                         ></span>
                       {/each}
                     </div>
-                    <span class="quality-score">
+                    <span class="quality-summary">
                       {row.checklist_score != null && row.checklist_max ? `${row.checklist_score}/${row.checklist_max}` : '—'}
-                    </span>
-                    <span class="badge {checklistBadgeClass(row.checklist_verdict)}">
-                      {row.checklist_verdict ? t(`analysis.verdict.${row.checklist_verdict}`) : '—'}
+                      <span class={checklistTextClass(row.checklist_verdict)}>
+                        {row.checklist_verdict ? t(`analysis.verdict.${row.checklist_verdict}`) : ''}
+                      </span>
                     </span>
                   </div>
                 {:else if field.format === 'trends'}
-                  <div class="trends-cell">
-                    <span class="badge {trendBadgeClass(row.trend)}">{trendLabel(row.trend)}</span>
+                  <div class="trends-compact">
                     <div class="trend-bars">
                       {#each TREND_METRICS as metric (metric.key)}
                         {@const verdict = row.trend_metrics?.[metric.key]}
@@ -899,6 +897,7 @@
                         ></span>
                       {/each}
                     </div>
+                    <span class="trends-verdict {trendTextClass(row.trend)}">{trendLabel(row.trend)}</span>
                   </div>
                 {:else if field.format === 'recommendation' || field.format === 'trend'}
                   <span class="badge {badgeClass(field, row)}">{formatCell(field, row)}</span>
@@ -910,7 +909,7 @@
           </tr>
           {#if expanded[row.market_code]}
             <tr class="detail-row">
-              <td colspan={columns.length + 2}>
+              <td colspan={columns.length + 1}>
                 {#if detailLoading[row.market_code]}
                   <p class="detail-state">{t('analysis.detail.loading')}</p>
                 {:else if detailErrors[row.market_code]}
@@ -1137,7 +1136,7 @@
   }
   :global(.data-table th),
   .data-table td {
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2);
     border-bottom: 1px solid var(--color-border);
     text-align: left;
     white-space: nowrap;
@@ -1161,20 +1160,6 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .expander-head,
-  .expander {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    width: 32px;
-    min-width: 32px;
-    padding-left: var(--space-2);
-    padding-right: 0;
-    background: var(--color-surface);
-  }
-  .expander-head {
-    background: var(--color-surface-alt);
-  }
   .expand-btn {
     border: none;
     background: none;
@@ -1186,22 +1171,62 @@
   .asset-head,
   .asset {
     position: sticky;
-    left: 32px;
+    left: 0;
     z-index: 1;
     background: var(--color-surface);
   }
   .asset-head {
     background: var(--color-surface-alt);
   }
-  .quality-cell,
-  .trends-cell {
+  .asset-wrap {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    align-items: flex-start;
+    gap: var(--space-1);
   }
-  .quality-rail {
+  .asset-info {
     display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .sector {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .quality-compact,
+  .trends-compact {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
     gap: 2px;
+  }
+  .quality-dots {
+    display: grid;
+    grid-template-columns: repeat(4, 7px);
+    gap: 2px;
+  }
+  .quality-summary {
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .quality-summary > span {
+    margin-left: 2px;
+  }
+  .quality-good {
+    color: var(--color-success);
+  }
+  .quality-bad {
+    color: var(--color-danger);
+  }
+  .quality-warn {
+    color: var(--color-warning);
+  }
+  .quality-muted {
+    color: var(--color-text-muted);
+  }
+  .trends-verdict {
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
   }
   .quality-dot {
     width: 7px;
@@ -1217,10 +1242,6 @@
   }
   .quality-dot.unknown {
     background: var(--color-border);
-  }
-  .quality-score {
-    font-size: var(--font-size-xs);
-    font-variant-numeric: tabular-nums;
   }
   .trend-bars {
     display: flex;

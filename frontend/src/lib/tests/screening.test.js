@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyFilters, bandFor, clusterCuts, computeBands, sortRows } from '$lib/utils/screening.js';
+import { applyFilters, bandFor, buildSortLayer, clusterCuts, computeBands, sortLabelKey, sortRows } from '$lib/utils/screening.js';
 
 const fields = {
   roe_pct: { key: 'roe_pct', band: 'cluster', higherIsBetter: true },
   debt_to_equity_pct: { key: 'debt_to_equity_pct', band: 'cluster', higherIsBetter: false },
   price_growth_1y_pct: { key: 'price_growth_1y_pct', band: 'sign' },
   recommendation: { key: 'recommendation', band: 'category' },
+  trend: { key: 'trend', band: 'category' },
   margin_of_safety_pct: { key: 'margin_of_safety_pct', band: 'cluster', higherIsBetter: true },
 };
 
@@ -92,6 +93,22 @@ describe('screening filters', () => {
     expect(growing.map((row) => row.market_code)).toEqual(['AAA']);
   });
 
+  it('filters recommendation None across missing and literal none', () => {
+    const recommendationRows = [
+      { market_code: 'A', recommendation: 'buy' },
+      { market_code: 'B', recommendation: null },
+      { market_code: 'C', recommendation: 'none' },
+      { market_code: 'D', recommendation: '' },
+    ];
+    const result = applyFilters(recommendationRows, {
+      text: '',
+      ranges: {},
+      categories: { recommendation: 'none' },
+    });
+
+    expect(result.map((row) => row.market_code)).toEqual(['B', 'C', 'D']);
+  });
+
   it('applies a category filter', () => {
     const result = applyFilters(rows, {
       text: '',
@@ -123,6 +140,68 @@ describe('screening sort', () => {
     const result = sortRows(rows, [{ field: 'roe_pct', mode: 'value', dir: 'desc' }], fields, {});
 
     expect(result.at(-1).market_code).toBe('DDD');
+  });
+
+  it('orders recommendations best first with None between Hold and Sell', () => {
+    const recommendationRows = [
+      { market_code: 'A', recommendation: 'strong_sell' },
+      { market_code: 'B', recommendation: 'sell' },
+      { market_code: 'C', recommendation: null },
+      { market_code: 'D', recommendation: 'none' },
+      { market_code: 'E', recommendation: 'hold' },
+      { market_code: 'F', recommendation: 'buy' },
+      { market_code: 'G', recommendation: 'outperform' },
+      { market_code: 'H', recommendation: 'strong_buy' },
+      { market_code: 'I', recommendation: 'underperform' },
+    ];
+
+    const best = sortRows(
+      recommendationRows,
+      [{ field: 'recommendation', mode: 'category', dir: 'desc' }],
+      fields,
+      {},
+    );
+    expect(best.map((row) => row.market_code)).toEqual(['H', 'F', 'G', 'E', 'C', 'D', 'B', 'I', 'A']);
+
+    const worst = sortRows(
+      recommendationRows,
+      [{ field: 'recommendation', mode: 'category', dir: 'asc' }],
+      fields,
+      {},
+    );
+    expect(worst.map((row) => row.market_code)).toEqual(['A', 'B', 'I', 'C', 'D', 'E', 'F', 'G', 'H']);
+  });
+
+  it('orders overall trends best first and keeps insufficient last', () => {
+    const trendRows = [
+      { market_code: 'A', trend: 'deteriorating' },
+      { market_code: 'B', trend: 'mixed' },
+      { market_code: 'C', trend: 'stable' },
+      { market_code: 'D', trend: 'growing' },
+      { market_code: 'E', trend: 'insufficient' },
+      { market_code: 'F', trend: null },
+    ];
+
+    const best = sortRows(trendRows, [{ field: 'trend', mode: 'category', dir: 'desc' }], fields, {});
+    expect(best.map((row) => row.market_code)).toEqual(['D', 'C', 'B', 'A', 'E', 'F']);
+
+    const worst = sortRows(trendRows, [{ field: 'trend', mode: 'category', dir: 'asc' }], fields, {});
+    expect(worst.map((row) => row.market_code)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+  });
+
+  it('maps category directions to labels and layers', () => {
+    expect(sortLabelKey({ mode: 'category', dir: 'desc' })).toBe('screener.sort.categoryAsc');
+    expect(sortLabelKey({ mode: 'category', dir: 'asc' })).toBe('screener.sort.categoryDesc');
+    expect(buildSortLayer(fields.trend, 'category-best')).toEqual({
+      field: 'trend',
+      mode: 'category',
+      dir: 'desc',
+    });
+    expect(buildSortLayer(fields.trend, 'category-worst')).toEqual({
+      field: 'trend',
+      mode: 'category',
+      dir: 'asc',
+    });
   });
 
   it('keeps the original order when there are no layers', () => {
