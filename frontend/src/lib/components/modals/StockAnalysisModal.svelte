@@ -57,6 +57,7 @@
     eps_pe_mismatch: 'screener.warning.epsPeMismatch',
     growth_normalized: 'screener.warning.growthNormalized',
     growth_unavailable: 'screener.warning.growthUnavailable',
+    growth_non_positive: 'screener.warning.growthNonPositive',
     eps_unavailable: 'screener.warning.epsUnavailable',
     fair_value_outlier: 'screener.warning.fairValueOutlier',
   };

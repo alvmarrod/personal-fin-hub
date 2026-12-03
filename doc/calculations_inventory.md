@@ -186,7 +186,7 @@ is pure; the view stores only optional named scenario inputs. See
 
 ---
 
-## Market Screener (`/screener`)
+## Asset Analysis (`/screener`)
 
 Implemented. The universe is every stock market asset, held or watched. Other
 types are excluded. Amounts stay in the asset's native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.

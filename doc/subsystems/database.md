@@ -238,7 +238,7 @@ Time-series snapshot ledger for manual-tracked assets (UC-45). Each row states t
 | `payload` | TEXT | NOT NULL — JSON with `info`, `financials`, `balance_sheet`, `cashflow`, `dividends` |
 
 Global market cache, shared across profiles. One row per market asset. The
-screener analysis is derived on request; nothing is stored. `fetched_at` changes
+asset analysis is derived on request; nothing is stored. `fetched_at` changes
 only on success. Deleting a market asset deletes its row. Added by migration
 `036_market_fundamentals`.
 

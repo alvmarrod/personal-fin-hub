@@ -413,15 +413,15 @@ All retirement tasks are done.
 
 ---
 
-## Market Screener
+## Asset Analysis
 
-### Task Overview — Market Screener
+### Task Overview — Asset Analysis
 
 | ID | Task | Depends on | Status |
 |----|------|-----------|--------|
 | B21 | Design docs (plan, UC-64 to UC-66, calculations, view spec) | — | ✅ |
 | B22 | Schema + migration `036_market_fundamentals` + fundamentals sync | B21 | ✅ |
-| B23 | Screener analysis, fair value, checklist, trends and API | B22 | ✅ |
+| B23 | Asset analysis, fair value, checklist, trends and API | B22 | ✅ |
 | B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ✅ |
 | B25 | Docs status, changelogs, version bumps and full suites | B24 | ✅ |
 | B26 | Split-aware fair value and no growth cap | B23 | ✅ |
@@ -453,7 +453,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
   pacing, single-flight and circuit breaker.
 - Sync and cache tests.
 
-### B23 · Screener Analysis and API
+### B23 · Asset Analysis and API
 
 **Status**: ✅ · **Depends on**: B22
 
@@ -465,7 +465,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
   `POST /market/sync-fundamentals`.
 - Formula, trend, route and validation tests.
 
-### B24 · Screener View
+### B24 · Asset Analysis View
 
 **Status**: ✅ · **Depends on**: B23
 
@@ -489,7 +489,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 - BE `0.39.0` / FE `0.45.0` changelog entries.
 - Full backend and frontend suites, lint, type checks, build and E2E.
 
-All market screener tasks are done.
+All asset analysis tasks are done.
 
 ### B26 · Split-aware Fair Value and No Growth Cap
 

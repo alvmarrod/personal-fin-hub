@@ -181,6 +181,31 @@ describe('Market screener page', () => {
     expect(await screen.findByText(/outlier/i)).toBeTruthy();
   });
 
+  it('explains a non-positive growth input', async () => {
+    screenerMock.detail.mockResolvedValue({
+      ...DETAIL,
+      fair_value: null,
+      margin_of_safety_pct: null,
+      fair_value_eps: 385.3,
+      fair_value_growth_pct: null,
+      fair_value_growth_source: '5y_net_income_cagr',
+      fair_value_growth_raw_pct: -2.93,
+      fair_value_warnings: ['growth_non_positive'],
+      criteria: DETAIL.criteria.map((criterion) =>
+        criterion.key === 'margin_of_safety'
+          ? { ...criterion, value: null, passed: null, available: false }
+          : criterion
+      ),
+    });
+
+    render(Page);
+    await fireEvent.click(await screen.findByText('AAPL'));
+
+    expect(await screen.findByText(/positive growth rate is required/i)).toBeTruthy();
+    expect(screen.getByText('Raw growth')).toBeTruthy();
+    expect(screen.getByText('-2.9%')).toBeTruthy();
+  });
+
   it('refreshes fundamentals and reloads the list', async () => {
     render(Page);
     await screen.findByText('AAPL');

@@ -2,6 +2,16 @@
 
 All notable changes to the frontend service.
 
+## [0.45.2] — 2026-12-03
+
+### Fixed
+
+- **Fair value growth warning**: a stock with negative five-year growth now shows the rejected growth value and source, with a localized "positive growth rate required" warning.
+
+### Changed
+
+- **Asset Analysis name**: the Market Screener page, sidebar entry and loading/error text are now Asset Analysis in EN, ES and JA. The route and API paths are unchanged.
+
 ## [0.45.1] — 2026-12-03
 
 ### Fixed

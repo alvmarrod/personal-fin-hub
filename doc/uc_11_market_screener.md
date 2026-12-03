@@ -1,4 +1,4 @@
-# Tier 11 — Market Screener
+# Tier 11 — Asset Analysis
 
 Fundamentals and valuation for the stock watchlist. The universe is every
 `market_assets` row with `asset_type = STOCK`, held or watched. The analysis is read-only; the only
@@ -8,14 +8,14 @@ All use cases are implemented (BE 0.39.0 / FE 0.45.0). See `doc/plans/market_scr
 and `doc/calculations/finance.md` §19 for the formulas.
 
 > **Currency note**: per-share prices, fair values and fundamentals stay in the
-> asset's native currency. The screener does not apply the global display
+> asset's native currency. The analysis does not apply the global display
 > currency.
 
 ---
 
-## UC-64: View market screener
+## UC-64: View asset analysis
 
-**Status**: ✅ implemented (BE 0.39.1 / FE 0.45.1).
+**Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
 
 **Trigger**: The user opens `/screener`, or changes the sort.
 
@@ -24,7 +24,7 @@ and `doc/calculations/finance.md` §19 for the formulas.
 - The list contains every `market_assets` row with `asset_type = STOCK`, not only
   held positions. The Held value is profile-specific, comes from open positions
   (`net_quantity > 0`) and appears in the detail.
-- Other asset types are excluded from the screener. The single-asset detail
+- Other asset types are excluded from the analysis. The single-asset detail
   endpoint can still resolve one.
 - The response is derived on request from the cached fundamentals. Nothing is
   written.
@@ -52,7 +52,7 @@ ratios, checklist score, trend and verdict).
 
 ## UC-65: Refresh market fundamentals
 
-**Status**: ✅ implemented (BE 0.39.1 / FE 0.45.1).
+**Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
 
 **Trigger**: The user clicks *Refresh fundamentals* on the page, or refreshes one
 asset in the detail modal.
@@ -91,9 +91,9 @@ asset in the detail modal.
 
 ## UC-66: Assess a stock
 
-**Status**: ✅ implemented (BE 0.39.1 / FE 0.45.1).
+**Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
 
-**Trigger**: The user opens an asset row in the screener.
+**Trigger**: The user opens an asset row in the analysis.
 
 **Modeling decision**:
 
@@ -103,10 +103,12 @@ asset in the detail modal.
   and `earningsGrowth` as fallbacks. There is no growth cap. A growth value above
   `2.0` is treated as a percentage and divided by 100. EPS is cross-checked
   against `price / trailingPE`; the P/E-implied EPS wins when they differ by more
-  than 25%. An outlier `fair_value / price` above 3 or below 0.33 is flagged and
-  the margin-of-safety criterion becomes unknown. The value stays visible. The
-  view labels it **Fair value (Graham estimate)**, not a DCF. The analyst target
-  is shown separately, never as fair value.
+  than 25%. A zero or negative growth rate keeps the value unavailable; the
+  detail shows the rejected value and source with a warning. An outlier
+  `fair_value / price` above 3 or below 0.33 is flagged and the margin-of-safety
+  criterion becomes unknown. The value stays visible. The view labels it
+  **Fair value (Graham estimate)**, not a DCF. The analyst target is shown
+  separately, never as fair value.
 - **Checklist**: eight fixed criteria. Unknown criteria are excluded from the
   score. The verdict is Strong, Good, Fair, Weak or Insufficient. The checklist
   is educational, not investment advice.

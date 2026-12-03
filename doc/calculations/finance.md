@@ -84,7 +84,7 @@ This document describes how financial values are computed throughout the system 
     - [18.5 Zero return](#185-zero-return)
     - [18.6 Worked examples](#186-worked-examples)
     - [18.7 Not included](#187-not-included)
-  - [19. Market Screener Analysis](#19-market-screener-analysis)
+  - [19. Asset Analysis](#19-asset-analysis)
     - [19.1 Data source and units](#191-data-source-and-units)
     - [19.2 Fair value](#192-fair-value)
     - [19.3 Quality checklist](#193-quality-checklist)
@@ -981,7 +981,7 @@ The engine uses these forms directly when `r = 0` to avoid a division by zero.
 
 ---
 
-## 19. Market Screener Analysis
+## 19. Asset Analysis
 
 The `/screener` view analyses the market-asset watchlist. The calculation is
 read-only: it uses the cached external payload and the latest stored price. See
@@ -1004,7 +1004,7 @@ The annual statements are row-oriented:
 
 - Fiscal years are sorted ascending. The last up to five columns are used. The
   provider usually returns four annual columns.
-- Amounts are in the asset's native currency. The screener does not apply the
+- Amounts are in the asset's native currency. The analysis does not apply the
   display currency: converting the price without the EPS would break the
   fair-value comparison.
 - Non-finite and missing values are treated as unavailable.
@@ -1037,6 +1037,9 @@ margin_of_safety = discount
 - If growth is greater than `2.0`, treat it as a percentage and divide by 100.
   Flag `growth_normalized`.
 - If EPS or growth is unavailable, the fair value is unavailable.
+- A zero or negative growth rate is unavailable. The detail shows the rejected
+  value and its source with a "positive growth required" warning. The `8.5 + 2g`
+  factor reaches zero at −4.25%.
 - If `fair_value / price` is above 3 or below 0.33, flag `fair_value_outlier` and
   mark the margin-of-safety criterion unknown. The value stays visible.
 - `price` is the latest stored price. `info.currentPrice` is the fallback.

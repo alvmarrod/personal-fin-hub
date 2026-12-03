@@ -136,6 +136,44 @@ class TestScreenerAnalysis(unittest.TestCase):
         criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
         self.assertFalse(criteria["margin_of_safety"].available)
 
+    def test_fair_value_explains_non_positive_growth(self):
+        years = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
+        payload = _payload()
+        payload["financials"] = _financials(
+            years=years,
+            revenue=[240, 230, 220, 210, 200],
+            net_income=[100, 95, 90, 85, 80],
+        )
+        payload["info"]["earningsGrowth"] = None
+
+        analysis = screener_svc._analyse(payload, 120.0)
+
+        self.assertIsNone(analysis["fair_value"])
+        self.assertIsNone(analysis["margin_of_safety_pct"])
+        self.assertIn("growth_non_positive", analysis["fair_value_warnings"])
+        self.assertNotIn("growth_unavailable", analysis["fair_value_warnings"])
+        self.assertEqual(analysis["fair_value_growth_source"], "5y_net_income_cagr")
+        self.assertAlmostEqual(analysis["fair_value_growth_raw"], -0.0543, places=3)
+        criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
+        self.assertFalse(criteria["margin_of_safety"].available)
+
+    def test_fair_value_reports_unavailable_when_growth_has_no_data(self):
+        payload = _payload()
+        payload["financials"] = _financials(
+            years=["2025-09-30"],
+            revenue=[100],
+            net_income=[12],
+        )
+        payload["info"]["earningsGrowth"] = None
+
+        analysis = screener_svc._analyse(payload, 120.0)
+
+        self.assertIsNone(analysis["fair_value"])
+        self.assertIn("growth_unavailable", analysis["fair_value_warnings"])
+        self.assertNotIn("growth_non_positive", analysis["fair_value_warnings"])
+        self.assertIsNone(analysis["fair_value_growth_raw"])
+        self.assertIsNone(analysis["fair_value_growth_source"])
+
     def test_fair_value_has_no_growth_cap(self):
         years = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
         payload = _payload()

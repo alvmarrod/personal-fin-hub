@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.39.2] — 2026-12-03
+
+### Fixed
+
+- **Fair value growth**: a non-positive five-year growth rate keeps the fair value unavailable. The detail now shows the rejected growth value and its source with a "positive growth required" warning instead of a generic "unavailable" message.
+
 ## [0.39.1] — 2026-12-03
 
 ### Changed
