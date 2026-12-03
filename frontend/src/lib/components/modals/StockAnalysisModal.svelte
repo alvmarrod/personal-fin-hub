@@ -45,6 +45,22 @@
     { key: 'roe', labelKey: 'screener.trend.roe', unit: 'pct' },
   ];
 
+  const SOURCE_KEYS = {
+    trailing_eps: 'screener.source.trailingEps',
+    pe_implied: 'screener.source.peImplied',
+    '5y_net_income_cagr': 'screener.source.netIncomeCagr',
+    '5y_eps_cagr': 'screener.source.epsCagr',
+    earnings_growth: 'screener.source.earningsGrowth',
+  };
+
+  const WARNING_KEYS = {
+    eps_pe_mismatch: 'screener.warning.epsPeMismatch',
+    growth_normalized: 'screener.warning.growthNormalized',
+    growth_unavailable: 'screener.warning.growthUnavailable',
+    eps_unavailable: 'screener.warning.epsUnavailable',
+    fair_value_outlier: 'screener.warning.fairValueOutlier',
+  };
+
   let currency = $derived(analysis?.currency ?? '');
 
   function typeLabel(value) {
@@ -94,6 +110,14 @@
   function criterionState(criterion) {
     if (criterion.passed == null) return t('screener.criterion.unknown');
     return criterion.passed ? t('screener.criterion.pass') : t('screener.criterion.fail');
+  }
+
+  function sourceLabel(value) {
+    return value ? t(SOURCE_KEYS[value] ?? value) : '—';
+  }
+
+  function warningLabel(value) {
+    return t(WARNING_KEYS[value] ?? value);
   }
 
   function changeText(metric) {
@@ -210,10 +234,32 @@
         <section>
           <h4>{t('screener.detail.fairValueTitle')}</h4>
           <p class="formula">{t('screener.detail.fairValueFormula')}</p>
+          <p class="formula-note">{t('screener.detail.fairValueHeuristic')}</p>
           <div class="fundamentals">
-            <div><span class="label">{t('screener.detail.fairValueEps')}</span><span class="value">{ratio(analysis.fair_value_eps)}</span></div>
-            <div><span class="label">{t('screener.detail.fairValueGrowth')}</span><span class="value">{pct(analysis.fair_value_growth_pct)}</span></div>
+            <div>
+              <span class="label">{t('screener.detail.fairValueEps')}</span>
+              <span class="value">{ratio(analysis.fair_value_eps)}</span>
+              <span class="source">{sourceLabel(analysis.fair_value_eps_source)}</span>
+            </div>
+            <div>
+              <span class="label">{t('screener.detail.fairValueGrowth')}</span>
+              <span class="value">{pct(analysis.fair_value_growth_pct)}</span>
+              <span class="source">{sourceLabel(analysis.fair_value_growth_source)}</span>
+            </div>
+            {#if analysis.fair_value_growth_raw_pct != null && analysis.fair_value_growth_raw_pct !== analysis.fair_value_growth_pct}
+              <div>
+                <span class="label">{t('screener.detail.growthRaw')}</span>
+                <span class="value">{pct(analysis.fair_value_growth_raw_pct)}</span>
+              </div>
+            {/if}
           </div>
+          {#if analysis.fair_value_warnings?.length}
+            <div class="fair-warnings">
+              {#each analysis.fair_value_warnings as warning (warning)}
+                <p class="fair-warning">{warningLabel(warning)}</p>
+              {/each}
+            </div>
+          {/if}
         </section>
 
         <section>
@@ -354,6 +400,29 @@
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     font-family: var(--font-mono);
+  }
+  .formula-note {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .source {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .fair-warnings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+  }
+  .fair-warning {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-md);
+    background: var(--color-warning-bg);
+    font-size: var(--font-size-xs);
   }
   .checklist {
     display: flex;

@@ -98,9 +98,15 @@ asset in the detail modal.
 **Modeling decision**:
 
 - The detail is derived from the cached payload. It writes nothing.
-- **Fair value**: `EPS × (8.5 + 2 × earnings growth × 100)`. The discount and the
-  margin of safety follow from the current price. The analyst target is shown
-  separately, never as fair value.
+- **Fair value**: the Graham growth formula `EPS × (8.5 + 2 × growth × 100)`.
+  The growth input is the five-year net income CAGR, with the five-year EPS CAGR
+  and `earningsGrowth` as fallbacks. There is no growth cap. A growth value above
+  `2.0` is treated as a percentage and divided by 100. EPS is cross-checked
+  against `price / trailingPE`; the P/E-implied EPS wins when they differ by more
+  than 25%. An outlier `fair_value / price` above 3 or below 0.33 is flagged and
+  the margin-of-safety criterion becomes unknown. The value stays visible. The
+  view labels it **Fair value (Graham estimate)**, not a DCF. The analyst target
+  is shown separately, never as fair value.
 - **Checklist**: eight fixed criteria. Unknown criteria are excluded from the
   score. The verdict is Strong, Good, Fair, Weak or Insufficient. The checklist
   is educational, not investment advice.
@@ -111,10 +117,10 @@ asset in the detail modal.
   `deteriorating`, `volatile` or `insufficient`. The overall trend can also be
   `mixed`.
 - The overall business trend combines the five metrics.
-- Split-aware per-share valuation is deferred. The five-year trends are not
-  per-share. The fair value uses the provider's trailing EPS; the follow-up must
-  cross-check it against `price / trailingPE` and handle splits. 8001.T is the
-  reference example.
+- The fair value cross-checks EPS against `price / trailingPE`, which catches a
+  pre-split or stale EPS. The five-year trends are not per-share, so the 5:1
+  split on 8001.T does not distort them. Any future per-share trend must be
+  split-adjusted.
 - Monetary values are native-currency and are masked in privacy mode.
   Percentages stay visible.
 

@@ -42,7 +42,7 @@ request count bounded and matches the rate-limit constraints of the price sync.
 | **Watchlist** | Every `STOCK` row in `market_assets`. It is the screener universe. |
 | **Held** | The profile has an open position in the asset (`net_quantity > 0`). |
 | **Fundamentals** | Reported business data: revenue, profit, cash flow, balance sheet, valuation ratios. |
-| **Fair value** | An estimate of the value of one share, from the Graham/Buffett formula in this document. |
+| **Fair value** | An estimate of the value of one share from the Graham growth formula. It is a heuristic, not a DCF. |
 | **Intrinsic value** | Synonym for fair value in this view. |
 | **Margin of safety** | `(fair_value − price) / fair_value`. A positive value means the price is below fair value. |
 | **Discount** | The same value as the margin of safety, shown as a percentage. |
@@ -146,30 +146,45 @@ portfolio positions.
 
 ### Fair value
 
-The provider's formula is the Graham/Buffett intrinsic-value formula:
+The fair value is the **Graham growth formula**, calculated from the cached
+statements and `info`. It is not a Buffett formula and not a DCF.
 
 ```text
-fair_value = trailing_eps * (8.5 + 2 * earnings_growth * 100)
-discount = (fair_value - price) / fair_value
-margin_of_safety = discount
+fair_value = eps * (8.5 + 2 * growth * 100)
 ```
 
-- `trailing_eps` comes from `info.trailingEps` or
-  `info.epsTrailingTwelveMonths`.
-- `earnings_growth` comes from `info.earningsGrowth` and is a decimal.
-- If EPS is not positive or growth is not positive, the fair value is
-  **unavailable**. The view shows *—* and explains why.
-- The analyst target (`info.targetMeanPrice`) is shown as a separate reference.
-  It is never used as the fair value.
+- **8.5** is Graham's base P/E for a no-growth company. The **2g** term adds two
+  P/E points for each 1% of expected growth.
+- Graham's full formula adds a bond-yield adjustment (`× 4.4 / Y`). We use the
+  simplified version because the app has no current AAA yield per currency.
+- The result is a heuristic, not an industry-standard intrinsic value. The view
+  labels it **Fair value (Graham estimate)**.
+
+Inputs:
+
+- **EPS**: `info.trailingEps` or `info.epsTrailingTwelveMonths`. If it differs
+  from `price / trailingPE` by more than 25%, use the P/E-implied EPS and flag
+  the mismatch. This catches a pre-split or stale EPS.
+- **Growth**: the five-year net income CAGR. Fall back to the five-year EPS CAGR
+  when it is positive, then to `info.earningsGrowth`.
+- **No growth cap.** A genuine high growth rate produces a high fair value.
+- If the growth value is greater than `2.0`, treat it as a percentage and divide
+  by 100. This is a unit fix, not a cap.
+- If EPS or growth is unavailable, the fair value is unavailable.
+- If `fair_value / price` is above 3 or below 0.33, flag an outlier and mark the
+  margin-of-safety criterion unknown. The value stays visible.
+- The analyst target (`info.targetMeanPrice`) is a separate reference. It is
+  never used as the fair value.
 - The current price comes from the latest `prices` row. If no row exists, use
   `info.currentPrice` and mark the source as `fundamentals`.
 
-**Worked example**: EPS 5, growth 10%, price 120.
+**Worked example (8001.T, 2026-12-02)**:
 
-```text
-fair_value = 5 * (8.5 + 2 * 0.10 * 100) = 142.50
-discount = (142.50 - 120) / 142.50 = 15.8%
-```
+- EPS 140.13, price 2,349.5, five-year net income CAGR 2.4% → fair value
+  **1,862**.
+- TTM EPS growth 5.4% → **2,707**.
+- Latest quarter growth 32.5% → **10,300**, flagged as an outlier.
+- The 5:1 split on 2025-12-29 is already reflected in the current EPS and price.
 
 ### Quality checklist
 
@@ -184,7 +199,7 @@ Unknown criteria do not count in the denominator.
 | `profit_margin` | Net margin | `profit_margin >= 10%` |
 | `free_cashflow` | Cash generation | `free_cashflow > 0` |
 | `growth` | Business growth | `revenue_growth > 0` and `earnings_growth > 0` |
-| `margin_of_safety` | Price below fair value | `margin_of_safety >= 25%` |
+| `margin_of_safety` | Price below fair value | `margin_of_safety >= 25%`. Unknown when the fair value is an outlier. |
 | `forward_pe` | Reasonable price | `forward_pe <= 20` |
 
 Score = passed / available. Verdict:
@@ -369,7 +384,8 @@ The detail adds:
 
 - company facts (`sector`, `industry`, `long_name`);
 - the full fundamentals grid;
-- the fair-value inputs (`eps`, `earnings_growth`);
+- the fair-value inputs (`eps`, `growth`, `growth_raw`, `eps_source`,
+  `growth_source`) and the `fair_value_warnings` array;
 - the criteria array with value, threshold, pass/fail/unknown and a label key;
 - the trends object:
 
@@ -420,11 +436,13 @@ AAPL Apple Inc.    250.00  280.00      +10.7%  30   150%  5/8    Growing  Good
 - Row click opens the detail modal:
   - company facts and the price/fair-value summary;
   - fundamentals grid;
-  - fair-value card with EPS, growth and the formula;
+  - fair-value card labelled **Graham estimate**, with EPS, growth, the input
+    sources, the raw growth and warnings;
   - eight-criterion checklist;
   - five-year trends table with sparklines;
   - fetch date, price source and a per-asset refresh.
 - Stocks without fundamentals show *Not fetched*.
+- A warning marker appears on the fair value cell when the inputs are flagged.
 - Privacy mode masks monetary values. Ratios, percentages and trend sparklines
   stay visible.
 - Stale badge when `fetched_at` is older than 7 days.
@@ -468,6 +486,8 @@ model or ML is optional and is not part of this plan.
 - Checklist passes, fails, unknown exclusion, score and verdict thresholds.
 - Trend extraction for revenue, net income, FCF, net margin and ROE.
 - Trend verdicts: growing, stable, mixed, declining, volatile, insufficient.
+- Fair value: five-year CAGR preference, no growth cap, percentage
+  normalization, EPS/P-E mismatch and outlier warning.
 - Overall trend: growing, stable, mixed, deteriorating, insufficient.
 - The list excludes non-stock market assets.
 - Sync: one request per stock, freshness skip, pacing call, per-item error,
@@ -481,6 +501,7 @@ model or ML is optional and is not part of this plan.
 - Page loads stock items and summary counts.
 - No filter bar, and no Type or Held columns.
 - Mixed trend shows the localized label and badge.
+- Fair value card shows the Graham label, sources and warnings.
 - Sort by score and margin.
 - Detail modal renders fundamentals, fair value, checklist and trends.
 - Sparkline renders for each trend metric.
@@ -509,8 +530,9 @@ model or ML is optional and is not part of this plan.
    payload. The provider's per-field calculated values are not fetched.
 4. **Manual refresh with a 7-day cache.** No auto-sync on page open. 2-second
    pacing, single-flight and the circuit breaker.
-5. **Graham/Buffett fair value.** EPS times `(8.5 + 2 × growth × 100)`. The
-   analyst target is a separate reference.
+5. **Graham heuristic, not a DCF.** EPS times `(8.5 + 2 × growth × 100)`, with
+   a five-year CAGR input, no cap, unit normalization, an EPS/P-E cross-check and
+   an outlier warning. The analyst target is separate.
 6. **Eight fixed checklist criteria.** Unknown criteria do not count. The result
    is educational, not investment advice.
 7. **Five trend metrics.** Revenue, net income, FCF, net margin and ROE. Up to
@@ -521,24 +543,21 @@ model or ML is optional and is not part of this plan.
 10. **Sidebar under Investments.** The screener sits with Portfolio Assets,
     Dividends, Performance and Strategy.
 
-11. **Split-aware per-share valuation is deferred.** The five-year trends are
-    revenue, net income, FCF, net margin and ROE; none are per-share, so splits
-    do not distort them. The fair value still uses the provider's trailing EPS.
-    The follow-up must cross-check it against `price / trailingPE` and adjust any
-    future per-share history for splits. 8001.T is the reference example.
+11. **Split-aware per-share valuation.** The fair value cross-checks
+    `trailingEps` with `price / trailingPE` and prefers the P/E-implied EPS when
+    they disagree. The five-year trends are not per-share, so the 5:1 split on
+    8001.T does not distort them. Any future per-share trend must be
+    split-adjusted.
 
-## Deferred: split-aware per-share valuation
+## Split-aware per-share valuation
 
-The current five-year trends are not per-share, so stock splits do not affect
-them. The fair value is the exception: it uses `info.trailingEps`, and we do not
-apply a split adjustment of our own.
+The current five-year trends are revenue, net income, FCF, net margin and ROE.
+None are per-share, so the 5:1 split on 8001.T does not distort them.
 
-The follow-up must:
+The fair value uses the current trailing EPS and cross-checks it against
+`price / trailingPE`. If the two differ by more than 25%, the P/E-implied EPS is
+used and the detail shows a warning. This catches a pre-split or stale EPS.
 
-- cross-check `trailingEps` with `price / trailingPE`;
-- prefer a split-adjusted EPS when they disagree;
-- adjust any future EPS or dividend-per-share trend for splits;
-- normalize or cap the growth input;
-- flag outlier fair values instead of showing them silently.
-
-8001.T is the reference example: it had a split in the last two years.
+The remaining future work is per-share history: if the screener adds EPS or
+dividend-per-share trends, adjust them for splits. 8001.T is the reference
+example.

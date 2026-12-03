@@ -7,6 +7,7 @@ All notable changes to the backend service.
 ### Changed
 
 - **Market screener list**: `GET /market/screener` now returns only stock market assets. ETFs, funds and other types are excluded from the counts and the table. The single-asset detail endpoint still resolves any market asset.
+- **Fair value**: the Graham estimate uses a five-year net income or EPS CAGR, applies no growth cap, normalizes percentage growth, cross-checks EPS with P/E, and flags outlier values. The detail returns the EPS and growth sources plus the warnings.
 
 ## [0.39.0] — 2026-12-02
 

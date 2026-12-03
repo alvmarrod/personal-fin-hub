@@ -62,6 +62,9 @@ the detail modal.
 | Trend | Overall five-year trend |
 | Verdict | Checklist verdict |
 
+A warning marker appears on the fair value cell when the EPS or growth input is
+flagged.
+
 Stocks without fundamentals show `—` in the analysis columns, with *Not
 fetched* in the verdict. Non-stock assets are not listed.
 
@@ -89,7 +92,7 @@ Price 120.00   Fair value 142.50   Margin of safety +15.8%
 | 52-week 100.00 - 130.00   Analyst target 135.00          |
 +----------------------------------------------------------+
 
-+-- Fair value ---------------------------------------------+
++-- Fair value (Graham estimate) -----------------------------+
 | EPS 5.00   Growth 10.0%   Formula EPS x (8.5 + 2 x G x 100)|
 | Fair value 142.50   Price 120.00   Margin of safety 15.8%  |
 +-----------------------------------------------------------+
@@ -120,6 +123,8 @@ Fetched 01/12/2026 · Price from 02/12/2026 · [Refresh this asset]
 Educational analysis, not investment advice.
 ```
 
+- The fair value card shows the EPS and growth sources, the raw growth, and any
+  input warnings.
 - The checklist shows value, threshold and pass/fail/unknown.
 - The trends table shows a small sparkline per row.
 - Monetary values are masked in privacy mode. Percentages and sparklines stay
@@ -153,6 +158,9 @@ Educational analysis, not investment advice.
 | Non-stock asset | Excluded from the list. The detail endpoint still resolves it. |
 | No price | Use `info.currentPrice`; if none, show `—`. |
 | Fair value unavailable | Show `—` and the reason in the detail. |
+| EPS and P/E disagree | Use the P/E-implied EPS and show a warning. |
+| Growth looks like a percentage | Normalize it and show a warning. |
+| Fair value outlier | Keep the value, show a warning and mark the margin criterion unknown. |
 | Fewer than three trend years | Trend shows *Insufficient*. |
 | Privacy mode | Amounts masked; ratios and sparklines visible. |
 | Display currency | The page keeps native currencies. |
@@ -165,5 +173,5 @@ Educational analysis, not investment advice.
 - Top picks or a ranking model.
 - Automatic refresh on page open.
 - Display-currency conversion of per-share values.
-- Split-aware per-share valuation (deferred; see the design record).
+- Split-adjusted per-share trends (future; the fair value already cross-checks EPS with P/E).
 - Intraday analysis or price prediction.

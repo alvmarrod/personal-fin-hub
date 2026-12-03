@@ -1011,25 +1011,50 @@ The annual statements are row-oriented:
 
 ### 19.2 Fair value
 
+The fair value is the **Graham growth formula**. It is a heuristic, not a DCF and
+not an industry-standard intrinsic value.
+
 ```text
-fair_value = trailing_eps * (8.5 + 2 * earnings_growth * 100)
+fair_value = eps * (8.5 + 2 * growth * 100)
 discount = (fair_value - price) / fair_value
 margin_of_safety = discount
 ```
 
-- `trailing_eps` comes from `info.trailingEps` or
-  `info.epsTrailingTwelveMonths`.
-- `earnings_growth` comes from `info.earningsGrowth`, as a decimal.
-- The fair value is unavailable when EPS <= 0 or growth <= 0.
+- **8.5** is Graham's base P/E for a no-growth company. **2g** adds two P/E
+  points for each 1% of expected growth.
+- Graham's full formula adds `× 4.4 / Y`, where `Y` is the current AAA yield. The
+  app uses the simplified version because it has no AAA yield per currency.
+- It is not a Buffett formula. Buffett uses owner earnings and DCF.
+
+**Inputs**
+
+- **EPS**: `info.trailingEps` or `info.epsTrailingTwelveMonths`.
+- **EPS cross-check**: `implied_eps = price / trailingPE`. If they differ by more
+  than 25%, use the implied EPS and flag `eps_pe_mismatch`.
+- **Growth**: the five-year net income CAGR. Fall back to the five-year EPS CAGR
+  when positive, then to `info.earningsGrowth`.
+- **No growth cap.**
+- If growth is greater than `2.0`, treat it as a percentage and divide by 100.
+  Flag `growth_normalized`.
+- If EPS or growth is unavailable, the fair value is unavailable.
+- If `fair_value / price` is above 3 or below 0.33, flag `fair_value_outlier` and
+  mark the margin-of-safety criterion unknown. The value stays visible.
 - `price` is the latest stored price. `info.currentPrice` is the fallback.
 - The analyst target is a separate reference and is not the fair value.
 
-**Worked example**: EPS 5, growth 10%, price 120.
+**Worked example**: EPS 5, five-year net income CAGR 15%, price 120.
 
 ```text
-fair_value = 5 * (8.5 + 2 * 0.10 * 100) = 142.50
-discount = (142.50 - 120) / 142.50 = 15.8%
+fair_value = 5 * (8.5 + 2 * 0.15 * 100) = 192.50
+discount = (192.50 - 120) / 192.50 = 37.7%
 ```
+
+**8001.T (2026-12-02)**: EPS 140.13, price 2,349.5.
+
+- Five-year net income CAGR 2.4% → **1,862**.
+- TTM EPS growth 5.4% → **2,707**.
+- Latest quarter growth 32.5% → **10,300**, flagged as an outlier.
+- The 5:1 split on 2025-12-29 is already reflected in the current EPS and price.
 
 ### 19.3 Quality checklist
 
@@ -1044,7 +1069,7 @@ are excluded from the denominator.
 | `profit_margin` | Net margin | `profit_margin >= 10%` |
 | `free_cashflow` | Cash generation | `free_cashflow > 0` |
 | `growth` | Business growth | `revenue_growth > 0` and `earnings_growth > 0` |
-| `margin_of_safety` | Price below fair value | `margin_of_safety >= 25%` |
+| `margin_of_safety` | Price below fair value | `margin_of_safety >= 25%`. Unknown when the fair value is an outlier. |
 | `forward_pe` | Reasonable price | `forward_pe <= 20` |
 
 `score = passed / available`.

@@ -33,11 +33,12 @@ const LIST = {
       has_fundamentals: true,
       fetched_at: '2026-12-01T12:00:00+00:00',
       stale: false,
-      fair_value: 142.5,
-      margin_of_safety_pct: 15.79,
+      fair_value: 192.5,
+      margin_of_safety_pct: 37.66,
+      fair_value_flagged: false,
       pe: 24,
       roe_pct: 21,
-      checklist_score: 7,
+      checklist_score: 8,
       checklist_max: 8,
       checklist_verdict: 'strong',
       trend: 'growing',
@@ -73,7 +74,11 @@ const DETAIL = {
   sector: 'Technology',
   industry: 'Consumer Electronics',
   fair_value_eps: 5,
-  fair_value_growth_pct: 10,
+  fair_value_growth_pct: 15.016,
+  fair_value_eps_source: 'trailing_eps',
+  fair_value_growth_source: '5y_net_income_cagr',
+  fair_value_growth_raw_pct: 15.016,
+  fair_value_warnings: [],
   fundamentals: {
     market_cap: 30_000_000_000,
     pe: 24,
@@ -102,7 +107,7 @@ const DETAIL = {
     { key: 'profit_margin', value: 12, secondary: null, threshold: 10, unit: 'pct', passed: true, available: true },
     { key: 'free_cashflow', value: 5_000_000_000, secondary: null, threshold: 0, unit: 'amount', passed: true, available: true },
     { key: 'growth', value: 8, secondary: 10, threshold: 0, unit: 'pct', passed: true, available: true },
-    { key: 'margin_of_safety', value: 15.79, secondary: null, threshold: 25, unit: 'pct', passed: false, available: true },
+    { key: 'margin_of_safety', value: 37.66, secondary: null, threshold: 25, unit: 'pct', passed: true, available: true },
     { key: 'forward_pe', value: 18, secondary: null, threshold: 20, unit: 'ratio', passed: true, available: true },
   ],
   trends: {
@@ -139,7 +144,7 @@ describe('Market screener page', () => {
     expect(screen.getAllByText('Strong').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Growing').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Mixed').length).toBeGreaterThan(0);
-    expect(screen.getByText('7/8')).toBeTruthy();
+    expect(screen.getByText('8/8')).toBeTruthy();
     expect(screen.getByText('4/8')).toBeTruthy();
     expect(screen.queryByText('Type')).toBeNull();
     expect(screen.queryByText('Held')).toBeNull();
@@ -156,7 +161,24 @@ describe('Market screener page', () => {
     expect(screen.getByText('Five-year trends')).toBeTruthy();
     expect(screen.getAllByText('Revenue').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Growing').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Score 7 \/ 8/)).toBeTruthy();
+    expect(screen.getByText(/Score 8 \/ 8/)).toBeTruthy();
+  });
+
+  it('shows the fair value warning and the table marker', async () => {
+    const flagged = { ...LIST.items[0], fair_value_flagged: true };
+    screenerMock.list.mockResolvedValue({ ...LIST, items: [flagged, LIST.items[1]] });
+    screenerMock.detail.mockResolvedValue({
+      ...DETAIL,
+      fair_value_flagged: true,
+      fair_value_warnings: ['fair_value_outlier'],
+    });
+
+    const { container } = render(Page);
+    await screen.findByText('AAPL');
+
+    expect(container.querySelector('.fair-warning-mark')).toBeTruthy();
+    await fireEvent.click(screen.getByText('AAPL'));
+    expect(await screen.findByText(/outlier/i)).toBeTruthy();
   });
 
   it('refreshes fundamentals and reloads the list', async () => {

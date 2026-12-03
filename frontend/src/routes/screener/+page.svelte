@@ -245,7 +245,10 @@
               {#if item.stale}<span class="badge verdict-warn">{t('screener.stale')}</span>{/if}
             </td>
             <td class="num">{priceText(item)}</td>
-            <td class="num">{fairText(item)}</td>
+            <td class="num">
+              {fairText(item)}
+              {#if item.fair_value_flagged}<span class="fair-warning-mark" title={t('screener.fairValueWarning')}>⚠</span>{/if}
+            </td>
             <td class="num">{marginText(item)}</td>
             <td class="num">{ratioText(item.pe)}</td>
             <td class="num">{roeText(item)}</td>
@@ -340,6 +343,10 @@
   .num {
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  .fair-warning-mark {
+    color: var(--color-warning);
+    margin-left: var(--space-1);
   }
   .name {
     display: block;
