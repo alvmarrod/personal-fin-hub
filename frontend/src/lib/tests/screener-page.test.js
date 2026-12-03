@@ -22,6 +22,19 @@ const UNIVERSES = [
   { universe: 'S&P 500', total: 3, synced: 3, status: 'done', done: 3, failed: 0 },
 ];
 
+function criteria(roePass) {
+  return [
+    { key: 'roe', value: 20, secondary: null, threshold: 15, unit: 'pct', passed: roePass, available: true },
+    { key: 'roic', value: 15, secondary: null, threshold: 12, unit: 'pct', passed: true, available: true },
+    { key: 'debt_to_equity', value: 40, secondary: null, threshold: 50, unit: 'pct', passed: true, available: true },
+    { key: 'profit_margin', value: 12, secondary: null, threshold: 10, unit: 'pct', passed: true, available: true },
+    { key: 'free_cashflow', value: 1000, secondary: null, threshold: 0, unit: 'amount', passed: true, available: true },
+    { key: 'growth', value: 8, secondary: 10, threshold: 0, unit: 'pct', passed: true, available: true },
+    { key: 'margin_of_safety', value: 20, secondary: null, threshold: 25, unit: 'pct', passed: true, available: true },
+    { key: 'forward_pe', value: 18, secondary: null, threshold: 20, unit: 'ratio', passed: true, available: true },
+  ];
+}
+
 const ROWS = {
   universe: 'S&P 500',
   as_of: '2026-12-01T12:00:00+00:00',
@@ -45,6 +58,18 @@ const ROWS = {
       overall_risk: 2,
       target_upside_pct: 15,
       margin_of_safety_pct: 20,
+      checklist_score: 8,
+      checklist_max: 8,
+      checklist_verdict: 'strong',
+      trend: 'growing',
+      criteria: criteria(true),
+      trend_metrics: {
+        revenue: 'growing',
+        net_income: 'growing',
+        free_cashflow: 'growing',
+        net_margin: 'stable',
+        roe: 'improving',
+      },
       fetched_at: '2026-12-01T12:00:00+00:00',
     },
     {
@@ -64,6 +89,18 @@ const ROWS = {
       overall_risk: 6,
       target_upside_pct: 5,
       margin_of_safety_pct: -10,
+      checklist_score: 7,
+      checklist_max: 8,
+      checklist_verdict: 'good',
+      trend: 'mixed',
+      criteria: criteria(true),
+      trend_metrics: {
+        revenue: 'growing',
+        net_income: 'growing',
+        free_cashflow: 'stable',
+        net_margin: 'stable',
+        roe: 'improving',
+      },
       fetched_at: '2026-12-01T12:00:00+00:00',
     },
     {
@@ -83,11 +120,22 @@ const ROWS = {
       overall_risk: 3,
       target_upside_pct: -2,
       margin_of_safety_pct: 25,
+      checklist_score: 7,
+      checklist_max: 8,
+      checklist_verdict: 'good',
+      trend: 'stable',
+      criteria: criteria(false),
+      trend_metrics: {
+        revenue: 'stable',
+        net_income: 'mixed',
+        free_cashflow: 'declining',
+        net_margin: 'stable',
+        roe: 'stable',
+      },
       fetched_at: '2026-12-01T12:00:00+00:00',
     },
   ],
 };
-
 const DETAIL = {
   market_code: 'AAPL',
   ticker: 'AAPL',
@@ -99,7 +147,7 @@ const DETAIL = {
   margin_of_safety_pct: 20,
   pe: 30,
   roe_pct: 25,
-  checklist_score: 7,
+  checklist_score: 8,
   checklist_max: 8,
   checklist_verdict: 'strong',
   trend: 'growing',
@@ -108,8 +156,18 @@ const DETAIL = {
   industry: 'Consumer Electronics',
   long_name: 'Apple Inc.',
   fundamentals: null,
-  criteria: [],
-  trends: null,
+  criteria: criteria(true),
+  trends: {
+    years: ['2021-09-30', '2022-09-30', '2023-09-30', '2024-09-30', '2025-09-30'],
+    metrics: {
+      revenue: { values: [100, 112, 126, 139, 154], change_pct: 11.4, change_pp: null, verdict: 'growing', unit: 'amount' },
+      net_income: { values: [12, 14, 15, 18, 21], change_pct: 15.0, change_pp: null, verdict: 'growing', unit: 'amount' },
+      free_cashflow: { values: [9, 11, 12, 15, 18], change_pct: 18.0, change_pp: null, verdict: 'growing', unit: 'amount' },
+      net_margin: { values: [12, 12.5, 11.9, 12.9, 13.6], change_pct: null, change_pp: 1.6, verdict: 'stable', unit: 'pct' },
+      roe: { values: [18, 19, 18.5, 20, 21], change_pct: null, change_pp: 3.0, verdict: 'improving', unit: 'pct' },
+    },
+    overall: 'growing',
+  },
   fair_value_warnings: [],
 };
 
@@ -139,6 +197,62 @@ describe('Screener page', () => {
     expect(container.querySelector('.band-green')).toBeTruthy();
   });
 
+  it('renders the universe block and the new column labels', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    expect(screen.getByRole('heading', { name: 'S&P 500' })).toBeTruthy();
+    expect(screen.getByText('Switch universe')).toBeTruthy();
+    expect(screen.getByText('Stock price 1y')).toBeTruthy();
+    expect(screen.getByText('Revenue')).toBeTruthy();
+
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers[1].textContent).toContain('Ticker / Name');
+    expect(headers[2].textContent).toContain('Sector');
+    expect(headers[3].textContent).toContain('Quality');
+    expect(headers[4].textContent).toContain('Trends');
+  });
+
+  it('quick-adds a ticker to the current universe', async () => {
+    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 1, removed: 0, total: 4 });
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Add ticker' }), {
+      target: { value: 'nvda' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => expect(screenerMock.importSymbols).toHaveBeenCalledWith('S&P 500', 'NVDA', false));
+    await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith('S&P 500'));
+  });
+
+  it('explains an existing ticker instead of adding it twice', async () => {
+    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 0, removed: 0, total: 3 });
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Add ticker' }), {
+      target: { value: 'AAPL' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByText('Already in this universe.')).toBeTruthy();
+  });
+
+  it('rejects an invalid ticker without calling the API', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Add ticker' }), {
+      target: { value: '!!!' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByText('Not a valid ticker.')).toBeTruthy();
+    expect(screenerMock.importSymbols).not.toHaveBeenCalled();
+  });
+
   it('filters the rows by text', async () => {
     render(Page);
     await screen.findByText('AAPL');
@@ -152,7 +266,26 @@ describe('Screener page', () => {
     expect(screen.getByText('1 of 3 rows')).toBeTruthy();
   });
 
-  it('opens the analysis modal for a row', async () => {
+  it('shows checklist dots and trend bars in every row', async () => {
+    const { container } = render(Page);
+    await screen.findByText('AAPL');
+
+    expect(container.querySelectorAll('.quality-dot')).toHaveLength(24);
+    expect(container.querySelectorAll('.trend-bar')).toHaveLength(15);
+  });
+
+  it('filters the rows by a checklist criterion', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Quality filters' }));
+    await fireEvent.change(screen.getByLabelText(/ROE/), { target: { value: 'pass' } });
+
+    expect(screen.queryByText('JPM')).toBeNull();
+    expect(screen.getByText('2 of 3 rows')).toBeTruthy();
+  });
+
+  it('expands the analysis inline for a row', async () => {
     render(Page);
     await fireEvent.click(await screen.findByText('AAPL'));
 

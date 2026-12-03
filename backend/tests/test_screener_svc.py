@@ -173,6 +173,22 @@ class TestScreenerReads(unittest.TestCase):
         self.assertEqual(row.overall_risk, 4)
         self.assertAlmostEqual(row.price_growth_1y_pct, 20.0)
         self.assertEqual(row.recommendation, "buy")
+        self.assertEqual(
+            {criterion.key for criterion in row.criteria},
+            {
+                "roe",
+                "roic",
+                "debt_to_equity",
+                "profit_margin",
+                "free_cashflow",
+                "growth",
+                "margin_of_safety",
+                "forward_pe",
+            },
+        )
+        self.assertEqual(len(row.trend_metrics), 5)
+        self.assertEqual(row.trend_metrics["revenue"], "growing")
+        self.assertEqual(row.trend_metrics["roe"], "improving")
 
     def test_detail_returns_the_stored_analysis(self):
         self._store()

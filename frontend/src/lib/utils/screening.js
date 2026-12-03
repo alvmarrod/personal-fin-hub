@@ -5,14 +5,17 @@
  */
 
 export const SCREENER_FIELDS = [
-  { key: 'price_growth_1y_pct', labelKey: 'screener.column.priceGrowth1y', group: 'market', format: 'pct', sign: true, band: 'sign' },
+  { key: 'sector', labelKey: 'screener.column.sector', group: 'context', format: 'text', band: 'none' },
+  { key: 'quality', labelKey: 'screener.quality', group: 'quality', format: 'quality', band: 'none' },
+  { key: 'trends', labelKey: 'screener.trends', group: 'quality', format: 'trends', band: 'none' },
+  { key: 'price_growth_1y_pct', labelKey: 'screener.column.priceGrowth1y', hintKey: 'screener.column.priceGrowth1yHint', group: 'market', format: 'pct', sign: true, band: 'sign' },
   { key: 'price', labelKey: 'analysis.table.price', group: 'market', format: 'money', band: 'none' },
   { key: 'market_cap', labelKey: 'screener.column.marketCap', group: 'market', format: 'marketCap', band: 'none' },
   { key: 'beta', labelKey: 'screener.column.beta', group: 'market', format: 'number', band: 'none' },
   { key: 'debt_to_equity_pct', labelKey: 'screener.column.debtToEquity', group: 'fundamentals', format: 'pct', band: 'cluster', higherIsBetter: false },
   { key: 'roe_pct', labelKey: 'screener.column.roe', group: 'fundamentals', format: 'pct', band: 'cluster', higherIsBetter: true },
   { key: 'roic_pct', labelKey: 'screener.column.roic', group: 'fundamentals', format: 'pct', band: 'cluster', higherIsBetter: true },
-  { key: 'revenue_growth_pct', labelKey: 'screener.column.revenueGrowth', group: 'fundamentals', format: 'pct', sign: true, band: 'cluster', higherIsBetter: true },
+  { key: 'revenue_growth_pct', labelKey: 'screener.column.revenueGrowth', hintKey: 'screener.column.revenueGrowthHint', group: 'fundamentals', format: 'pct', sign: true, band: 'cluster', higherIsBetter: true },
   { key: 'operating_margin_pct', labelKey: 'screener.column.operatingMargin', group: 'fundamentals', format: 'pct', band: 'cluster', higherIsBetter: true },
   { key: 'profit_margin_pct', labelKey: 'screener.column.netMargin', group: 'fundamentals', format: 'pct', band: 'cluster', higherIsBetter: true },
   { key: 'earnings_growth_pct', labelKey: 'screener.column.earningsGrowth', group: 'fundamentals', format: 'pct', sign: true, band: 'cluster', higherIsBetter: true },
@@ -26,13 +29,14 @@ export const SCREENER_FIELDS = [
   { key: 'recommendation', labelKey: 'screener.column.recommendation', group: 'analysts', format: 'recommendation', band: 'category' },
   { key: 'target_upside_pct', labelKey: 'screener.column.targetUpside', group: 'analysts', format: 'pct', sign: true, band: 'cluster', higherIsBetter: true },
   { key: 'overall_risk', labelKey: 'screener.column.risk', group: 'analysts', format: 'number', band: 'cluster', higherIsBetter: false },
-  { key: 'sector', labelKey: 'screener.column.sector', group: 'context', format: 'text', band: 'none' },
   { key: 'checklist_score', labelKey: 'analysis.table.score', group: 'quality', format: 'score', band: 'cluster', higherIsBetter: true },
   { key: 'trend', labelKey: 'analysis.table.trend', group: 'quality', format: 'trend', band: 'category' },
 ];
 
 export const DEFAULT_COLUMNS = [
   'sector',
+  'quality',
+  'trends',
   'price_growth_1y_pct',
   'debt_to_equity_pct',
   'roe_pct',
@@ -241,6 +245,16 @@ export function applyFilters(rows, filters) {
     if (!value) continue;
     result = result.filter((row) => String(row[key] ?? '') === value);
   }
+  const quality = filters.quality ?? {};
+  for (const [key, state] of Object.entries(quality.criteria ?? {})) {
+    if (!state || state === 'any') continue;
+    result = result.filter((row) => {
+      const criterion = (row.criteria ?? []).find((item) => item.key === key);
+      if (!criterion || criterion.passed == null) return false;
+      return state === 'pass' ? criterion.passed : !criterion.passed;
+    });
+  }
+  if (quality.trend) result = result.filter((row) => row.trend === quality.trend);
   return result;
 }
 

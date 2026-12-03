@@ -2,6 +2,25 @@
 
 All notable changes to the frontend service.
 
+## [0.48.0] — 2026-12-03
+
+### Added
+
+- **Screener quality and trend rails**: every row shows the eight Buffett criteria as pass/fail dots with a score and verdict, plus five trend verdict bars. A quality filter panel filters by any criterion or the overall trend.
+- **Inline analysis**: clicking a row expands the full checklist and five-year trends under it, with multiple rows open and cached detail. The screener no longer opens the analysis modal.
+
+### Changed
+
+- The screener rows response includes the compact checklist and trend verdicts; the shared analysis detail is reused by the modal and the expanded row.
+
+## [0.47.0] — 2026-12-03
+
+### Changed
+
+- **Screener universe block**: the selected universe now has a visible block header with its name, row count, last sync, universe switcher, quick add, import and refresh. The table and its universe read as one block.
+- **Screener columns**: `Annual growth (1y price)` is now `Stock price 1y`, and `Revenue growth` is now `Revenue`, both with explanatory tooltips. Sector moves next to the ticker column.
+- **Add ticker**: a quick-add control adds one ticker to the current universe and starts the background sync.
+
 ## [0.46.0] — 2026-12-03
 
 ### Added

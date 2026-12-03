@@ -1,6 +1,6 @@
 # Plan — Screener
 
-**Status**: implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: implemented (BE 0.41.0 / FE 0.48.0).
 **Source**: `backend/services/screener_svc.py`, `backend/routes/screener.py`,
 `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`.
@@ -83,11 +83,11 @@ CREATE TABLE screener_sync (
 
 | Group | Column | Source |
 |---|---|---|
-| Market | Annual growth (1y price) | `history` close-to-close, split-adjusted |
+| Market | Stock price 1y | `history` close-to-close, split-adjusted |
 | Market | Price, market cap, beta | `info.currentPrice`, `info.marketCap`, `info.beta` |
 | Fundamentals | Debt / equity | `info.debtToEquity`, balance-sheet fallback |
 | Fundamentals | ROE, ROIC | 5-year statements, `info` fallbacks |
-| Fundamentals | Revenue growth | `info.revenueGrowth` |
+| Fundamentals | Revenue (growth, TTM YoY) | `info.revenueGrowth` |
 | Fundamentals | Operating margin | `info.operatingMargins`, Operating Income / Revenue fallback |
 | Fundamentals | Net margin, FCF margin, dividend yield | `info` and statements |
 | Fundamentals | Earnings growth | `info.earningsGrowth` |
@@ -173,19 +173,39 @@ The rows endpoint returns every row once. Filtering and sorting happen in the
 browser; at a few hundred rows this is instant and avoids a server-side filter
 language.
 
+## Row summary
+
+The rows response also carries the compact analysis:
+
+- `criteria` — the eight checklist entries with value, threshold, unit,
+  pass/fail and availability.
+- `trend_metrics` — the verdict of each of the five trend metrics.
+
+The table uses these for the Quality and Trends rails. The full analysis stays
+on the per-symbol endpoint and is fetched only when a row expands.
+
 ## View
 
 One page, `/screener`, under **Investments**.
 
-- Header: universe selector, Import, Refresh.
-- Toolbar: search, Filters, Sort, Columns, row count.
+- Page header: title and subtitle only.
+- Universe block: the selected universe name as the block title; row count,
+  last sync and sync progress; universe switcher, quick add, Import and
+  Refresh.
+- Toolbar: search, Filters, Quality filters, Sort, Columns.
 - Import panel: universe name, ticker textarea, replace toggle.
+- Quick add: one ticker added to the current universe; the page reloads the
+  rows and starts the background sync, which fetches only the missing symbol.
 - Filter row under the header: min/max inputs, category selects.
+- Quality filters: each criterion `Any / Pass / Fail`, plus the overall trend.
 - Sort panel: ordered layers with add/move/remove.
 - Column picker.
-- Table: ticker/name, grouped column set, banded cells, badges for
-  recommendation and trend.
-- Row click opens the existing `StockAnalysisModal` with the stored analysis.
+- Quality rail: eight criterion dots, score and verdict per row.
+- Trends rail: overall verdict plus five metric verdict bars per row.
+- Table: ticker/name, grouped columns, banded cells, badges.
+- Row click or chevron expands the full analysis inline; multiple rows can stay
+  open and the detail is cached per symbol. The screener does not use the
+  analysis modal.
 
 ## Non-goals
 
@@ -211,7 +231,9 @@ One page, `/screener`, under **Investments**.
 ## Test plan
 
 - Parse: valid tickers, comments, duplicates, invalid tokens.
-- Import: add, replace, delete.
+- Import: add, replace, delete, and quick-add one ticker to an existing universe.
+- Quality filters: criteria pass/fail and overall trend.
+- Expansion: multiple open rows, cached detail, shared analysis component.
 - Sync: mocked client, per-symbol failure, circuit open, fresh skip.
 - Rows: flat mapping, stored detail, missing symbol.
 - Bands: clustering, direction, sign, categories, nulls.

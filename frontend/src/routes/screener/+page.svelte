@@ -15,8 +15,10 @@
   import Button from '$lib/components/Button.svelte';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
-  import StockAnalysisModal from '$lib/components/modals/StockAnalysisModal.svelte';
+  import StockAnalysisDetails from '$lib/components/StockAnalysisDetails.svelte';
+  import { CRITERION_KEYS, TREND_METRICS } from '$lib/utils/analysisKeys.js';
 
+  const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$/;
   const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell'];
   const TREND_OPTIONS = ['growing', 'improving', 'stable', 'mixed', 'volatile', 'declining', 'deteriorating', 'insufficient'];
   const REC_KEYS = {
@@ -41,24 +43,29 @@
   let importReplace = $state(false);
   let importing = $state(false);
   let importError = $state('');
+  let quickTicker = $state('');
+  let quickAdding = $state(false);
+  let quickMessage = $state('');
+  let quickError = $state(false);
   let syncStatus = $state(null);
   let syncError = $state('');
   let pollTimer = null;
   let stateReady = $state(false);
 
-  let filters = $state({ text: '', ranges: {}, categories: {} });
+  let filters = $state({ text: '', ranges: {}, categories: {}, quality: { criteria: {}, trend: '' } });
   let sortLayers = $state([]);
   let visible = $state([...DEFAULT_COLUMNS]);
   let showFilters = $state(false);
+  let showQualityFilters = $state(false);
   let showSort = $state(false);
   let showColumns = $state(false);
   let sortField = $state('margin_of_safety_pct');
   let sortMode = $state('value-desc');
 
-  let detailOpen = $state(false);
-  let detail = $state(null);
-  let detailLoading = $state(false);
-  let detailError = $state('');
+  let expanded = $state({});
+  let details = $state({});
+  let detailLoading = $state({});
+  let detailErrors = $state({});
 
   let rows = $derived(data?.rows ?? []);
   let bands = $derived(computeBands(rows));
@@ -69,10 +76,16 @@
     [...new Set(rows.map((row) => row.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
   );
   let syncing = $derived(syncStatus?.running ?? false);
+  let qualityActive = $derived(
+    Object.values(filters.quality?.criteria ?? {}).some((value) => value && value !== 'any') ||
+      Boolean(filters.quality?.trend),
+  );
   let hasFilters = $derived(
     filters.text.trim() !== '' ||
       Object.values(filters.ranges).some((range) => range.min !== '' || range.max !== '') ||
-      Object.values(filters.categories).some(Boolean),
+      Object.values(filters.categories).some(Boolean) ||
+      Object.values(filters.quality?.criteria ?? {}).some((value) => value && value !== 'any') ||
+      Boolean(filters.quality?.trend),
   );
 
   $effect(() => {
@@ -116,7 +129,7 @@
 
   function loadState(name) {
     stateReady = false;
-    filters = { text: '', ranges: {}, categories: {} };
+    filters = { text: '', ranges: {}, categories: {}, quality: { criteria: {}, trend: '' } };
     sortLayers = [];
     visible = [...DEFAULT_COLUMNS];
     try {
@@ -128,6 +141,10 @@
           text: saved.filters.text ?? '',
           ranges: saved.filters.ranges ?? {},
           categories: saved.filters.categories ?? {},
+          quality: {
+            criteria: saved.filters.quality?.criteria ?? {},
+            trend: saved.filters.quality?.trend ?? '',
+          },
         };
       }
       if (Array.isArray(saved.sortLayers)) sortLayers = saved.sortLayers;
@@ -140,6 +157,14 @@
   async function selectUniverse(name) {
     stopPolling();
     universe = name;
+    quickTicker = '';
+    quickAdding = false;
+    quickMessage = '';
+    quickError = false;
+    expanded = {};
+    details = {};
+    detailLoading = {};
+    detailErrors = {};
     loadState(name);
     data = null;
     error = '';
@@ -187,6 +212,10 @@
         syncStatus = status;
         if (!status.running) {
           stopPolling();
+          expanded = {};
+          details = {};
+          detailLoading = {};
+          detailErrors = {};
           await loadRows();
           await loadUniverses();
         }
@@ -235,18 +264,54 @@
     }
   }
 
-  async function openDetail(row) {
-    if (!universe) return;
-    detailOpen = true;
-    detail = null;
-    detailError = '';
-    detailLoading = true;
+  async function addTicker() {
+    if (!universe || syncing) return;
+    const symbol = quickTicker.trim().toUpperCase();
+    if (!SYMBOL_RE.test(symbol)) {
+      quickMessage = t('screener.addTickerInvalid');
+      quickError = true;
+      return;
+    }
+    quickAdding = true;
+    quickMessage = '';
+    quickError = false;
     try {
-      detail = await screenerApi.detail(universe, row.market_code);
+      const result = await screenerApi.importSymbols(universe, symbol, false);
+      if (!result.added) {
+        quickMessage = t('screener.addTickerExists');
+        quickError = true;
+        return;
+      }
+      quickTicker = '';
+      await loadRows();
+      await refresh();
     } catch (e) {
-      detailError = message(e);
+      quickMessage = message(e);
+      quickError = true;
     } finally {
-      detailLoading = false;
+      quickAdding = false;
+    }
+  }
+
+  async function toggleDetail(row) {
+    const symbol = row.market_code;
+    if (expanded[symbol]) {
+      const next = { ...expanded };
+      delete next[symbol];
+      expanded = next;
+      return;
+    }
+    expanded = { ...expanded, [symbol]: true };
+    if (details[symbol] || detailLoading[symbol]) return;
+    detailLoading = { ...detailLoading, [symbol]: true };
+    detailErrors = { ...detailErrors, [symbol]: '' };
+    try {
+      const analysis = await screenerApi.detail(universe, symbol);
+      details = { ...details, [symbol]: analysis };
+    } catch (e) {
+      detailErrors = { ...detailErrors, [symbol]: message(e) };
+    } finally {
+      detailLoading = { ...detailLoading, [symbol]: false };
     }
   }
 
@@ -335,7 +400,24 @@
   }
 
   function clearFilters() {
-    filters = { text: '', ranges: {}, categories: {} };
+    filters = { text: '', ranges: {}, categories: {}, quality: { criteria: {}, trend: '' } };
+  }
+
+  function setCriterion(key, value) {
+    filters = {
+      ...filters,
+      quality: { ...filters.quality, criteria: { ...filters.quality.criteria, [key]: value } },
+    };
+  }
+
+  function setQualityTrend(value) {
+    filters = { ...filters, quality: { ...filters.quality, trend: value } };
+  }
+
+  function sortKeyFor(field) {
+    if (field.key === 'quality') return 'checklist_score';
+    if (field.key === 'trends') return 'trend';
+    return field.key;
   }
 
   function setSort(fieldKey) {
@@ -413,32 +495,61 @@
       : '';
   }
 
+  function headerTitle(field) {
+    const parts = [];
+    if (field.hintKey) parts.push(t(field.hintKey));
+    const band = bandTitle(field);
+    if (band) parts.push(band);
+    return parts.join(' · ');
+  }
+
+  function criterionLabel(key) {
+    return t(CRITERION_KEYS[key] ?? key);
+  }
+
+  function criterionValue(criterion) {
+    if (criterion.unit === 'pct') {
+      if (criterion.key === 'growth') {
+        return `${formatPercent(criterion.value)} / ${formatPercent(criterion.secondary)}`;
+      }
+      return formatPercent(criterion.value);
+    }
+    return formatAmount(criterion.value);
+  }
+
+  function criterionState(criterion) {
+    if (criterion.passed == null) return t('analysis.criterion.unknown');
+    return criterion.passed ? t('analysis.criterion.pass') : t('analysis.criterion.fail');
+  }
+
+  function criterionTooltip(criterion) {
+    return `${criterionLabel(criterion.key)}: ${criterionValue(criterion)} · ${criterionState(criterion)}`;
+  }
+
+  function checklistBadgeClass(value) {
+    if (value === 'strong' || value === 'good') return 'verdict-good';
+    if (value === 'fair') return 'verdict-warn';
+    if (value === 'weak') return 'verdict-bad';
+    return 'verdict-muted';
+  }
+
+  function trendBadgeClass(value) {
+    if (value === 'growing' || value === 'improving') return 'verdict-good';
+    if (value === 'declining' || value === 'deteriorating') return 'verdict-bad';
+    if (value === 'stable' || value === 'mixed' || value === 'volatile') return 'verdict-warn';
+    return 'verdict-muted';
+  }
+
+  function trendBarClass(value) {
+    if (value === 'growing' || value === 'improving') return 'good';
+    if (value === 'declining' || value === 'deteriorating') return 'bad';
+    if (value === 'stable' || value === 'mixed' || value === 'volatile') return 'warn';
+    return 'muted';
+  }
+
 </script>
 
-<PageHeader title={t('screener.pageTitle')} subtitle={t('screener.pageSubtitle')}>
-  {#snippet actions()}
-    {#if universes.length}
-      <select
-        class="universe-select"
-        value={universe}
-        onchange={(event) => selectUniverse(event.target.value)}
-        aria-label={t('screener.universe')}
-      >
-        {#each universes as item (item.universe)}
-          <option value={item.universe}>{item.universe}</option>
-        {/each}
-      </select>
-    {/if}
-    <Button variant="secondary" size="sm" onclick={() => (importOpen = !importOpen)}>
-      {t('screener.import')}
-    </Button>
-    {#if universe}
-      <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
-        {syncing ? t('screener.syncing') : t('screener.sync')}
-      </Button>
-    {/if}
-  {/snippet}
-</PageHeader>
+<PageHeader title={t('screener.pageTitle')} subtitle={t('screener.pageSubtitle')} />
 
 {#if importOpen}
   <section class="tool-panel import-panel">
@@ -484,10 +595,67 @@
   </div>
 {:else if !universes.length}
   <EmptyState title={t('screener.noUniverses')} message={t('screener.noUniversesMsg')} />
-{:else if !rows.length}
-  <EmptyState title={t('screener.noRows')} message={t('screener.noRowsMsg')} />
+  <div class="empty-action">
+    <Button variant="primary" size="sm" onclick={() => (importOpen = true)}>{t('screener.import')}</Button>
+  </div>
 {:else}
-  <div class="toolbar">
+  <section class="universe-block">
+    <header class="universe-head">
+      <div class="universe-id">
+        <span class="eyebrow">{t('screener.universe')}</span>
+        <h2>{universe}</h2>
+        <p class="universe-meta">
+          {t('screener.rowsCount', { shown: sorted.length, total: rows.length })}
+          {#if data?.as_of}<span> · {t('screener.lastSync', { date: formatDate(data.as_of) })}</span>{/if}
+          {#if syncing}<span> · {t('screener.syncing')} {syncStatus.done}/{syncStatus.total}</span>{/if}
+        </p>
+      </div>
+      <div class="universe-actions">
+        <label class="switch">
+          <span>{t('screener.switchUniverse')}</span>
+          <select
+            class="universe-select"
+            value={universe}
+            onchange={(event) => selectUniverse(event.target.value)}
+          >
+            {#each universes as item (item.universe)}
+              <option value={item.universe}>{item.universe}</option>
+            {/each}
+          </select>
+        </label>
+        <div class="quick-add">
+          <input
+            type="text"
+            aria-label={t('screener.addTicker')}
+            placeholder={t('screener.addTickerPlaceholder')}
+            value={quickTicker}
+            disabled={syncing || quickAdding}
+            oninput={(event) => (quickTicker = event.target.value)}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') addTicker();
+            }}
+          />
+          <Button
+            size="sm"
+            onclick={addTicker}
+            disabled={syncing || quickAdding || !quickTicker.trim()}
+          >
+            {quickAdding ? '…' : t('screener.addTickerAction')}
+          </Button>
+        </div>
+        <Button variant="secondary" size="sm" onclick={() => (importOpen = !importOpen)}>
+          {t('screener.import')}
+        </Button>
+        <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
+          {syncing ? t('screener.syncing') : t('screener.sync')}
+        </Button>
+      </div>
+    </header>
+    {#if quickMessage}<p class="quick-message" class:error={quickError}>{quickMessage}</p>{/if}
+    {#if syncError}<p class="sync-message error-message">{syncError}</p>{/if}
+    <div class="universe-body">
+      {#if rows.length}
+        <div class="toolbar">
     <input
       class="search"
       type="search"
@@ -501,23 +669,18 @@
     {#if hasFilters}
       <Button variant="secondary" size="sm" onclick={clearFilters}>{t('screener.clearFilters')}</Button>
     {/if}
+    <Button variant="secondary" size="sm" onclick={() => (showQualityFilters = !showQualityFilters)}>
+      {t('screener.qualityFilters')}{qualityActive ? ' •' : ''}
+    </Button>
     <Button variant="secondary" size="sm" onclick={() => (showSort = !showSort)}>
       {t('screener.sort')}{sortLayers.length ? ` (${sortLayers.length})` : ''}
     </Button>
     <Button variant="secondary" size="sm" onclick={() => (showColumns = !showColumns)}>
       {t('screener.columns')}
     </Button>
-    <span class="row-count">{t('screener.rowsCount', { shown: sorted.length, total: rows.length })}</span>
-  </div>
+        </div>
 
-  {#if syncError}<p class="sync-message error-message">{syncError}</p>{/if}
-  {#if syncStatus?.running}
-    <p class="sync-message">{t('screener.syncing')} — {syncStatus.done}/{syncStatus.total}</p>
-  {:else if data?.as_of}
-    <p class="sync-message">{t('screener.lastSync', { date: formatDate(data.as_of) })}</p>
-  {/if}
-
-  {#if showSort}
+        {#if showSort}
     <section class="tool-panel">
       <div class="sort-list">
         {#each sortLayers as layer, index (index)}
@@ -558,6 +721,39 @@
     </section>
   {/if}
 
+  {#if showQualityFilters}
+    <section class="tool-panel quality-panel">
+      <h3>{t('screener.qualityFilters')}</h3>
+      <div class="quality-grid">
+        {#each Object.entries(CRITERION_KEYS) as [key, labelKey] (key)}
+          <label class="quality-filter">
+            <span>{t(labelKey)}</span>
+            <select
+              value={filters.quality.criteria[key] ?? 'any'}
+              onchange={(event) => setCriterion(key, event.target.value)}
+            >
+              <option value="any">{t('screener.any')}</option>
+              <option value="pass">{t('analysis.criterion.pass')}</option>
+              <option value="fail">{t('analysis.criterion.fail')}</option>
+            </select>
+          </label>
+        {/each}
+        <label class="quality-filter">
+          <span>{t('analysis.table.trend')}</span>
+          <select
+            value={filters.quality.trend}
+            onchange={(event) => setQualityTrend(event.target.value)}
+          >
+            <option value="">{t('screener.any')}</option>
+            {#each TREND_OPTIONS as value (value)}
+              <option value={value}>{trendLabel(value)}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
+    </section>
+  {/if}
+
   {#if showColumns}
     <section class="tool-panel columns-panel">
       {#each SCREENER_FIELDS as field (field.key)}
@@ -577,17 +773,19 @@
     <table class="data-table">
       <thead>
         <tr>
+          <th class="expander-head"></th>
           <th class="asset-head">{t('analysis.table.asset')}</th>
           {#each columns as field (field.key)}
-            <th class={alignClass(field)} title={bandTitle(field)}>
-              <button type="button" class="th-sort" onclick={() => setSort(field.key)}>
-                {t(field.labelKey)}<span class="arrow">{sortIndicator(field.key)}</span>
+            <th class={alignClass(field)} title={headerTitle(field)}>
+              <button type="button" class="th-sort" onclick={() => setSort(sortKeyFor(field))}>
+                {t(field.labelKey)}<span class="arrow">{sortIndicator(sortKeyFor(field))}</span>
               </button>
             </th>
           {/each}
         </tr>
         {#if showFilters}
           <tr class="filter-row">
+            <th class="expander-head"></th>
             <th>
               <input
                 type="search"
@@ -598,7 +796,9 @@
             </th>
             {#each columns as field (field.key)}
               <th class={alignClass(field)}>
-                {#if field.format === 'text'}
+                {#if field.format === 'quality' || field.format === 'trends'}
+                  <span class="filter-empty">—</span>
+                {:else if field.format === 'text'}
                   <select value={filters.categories[field.key] ?? ''} onchange={(event) => setCategory(field.key, event.target.value)}>
                     <option value="">{t('screener.all')}</option>
                     {#each sectors as sector (sector)}
@@ -642,7 +842,20 @@
       </thead>
       <tbody>
         {#each sorted as row (row.market_code)}
-          <tr class="row" onclick={() => openDetail(row)}>
+          <tr class="row" onclick={() => toggleDetail(row)}>
+            <td class="expander">
+              <button
+                type="button"
+                class="expand-btn"
+                aria-label={t(expanded[row.market_code] ? 'screener.collapse' : 'screener.expand')}
+                onclick={(event) => {
+                  event.stopPropagation();
+                  toggleDetail(row);
+                }}
+              >
+                {expanded[row.market_code] ? '▾' : '▸'}
+              </button>
+            </td>
             <td class="asset">
               <span class="name">{row.market_code}</span>
               <span class="desc">{row.name}</span>
@@ -650,7 +863,37 @@
             </td>
             {#each columns as field (field.key)}
               <td class="{alignClass(field)} {cellClass(field, row)}">
-                {#if field.format === 'recommendation' || field.format === 'trend'}
+                {#if field.format === 'quality'}
+                  <div class="quality-cell">
+                    <div class="quality-rail">
+                      {#each row.criteria ?? [] as criterion (criterion.key)}
+                        <span
+                          class="quality-dot {criterion.passed === true ? 'pass' : criterion.passed === false ? 'fail' : 'unknown'}"
+                          title={criterionTooltip(criterion)}
+                        ></span>
+                      {/each}
+                    </div>
+                    <span class="quality-score">
+                      {row.checklist_score != null && row.checklist_max ? `${row.checklist_score}/${row.checklist_max}` : '—'}
+                    </span>
+                    <span class="badge {checklistBadgeClass(row.checklist_verdict)}">
+                      {row.checklist_verdict ? t(`analysis.verdict.${row.checklist_verdict}`) : '—'}
+                    </span>
+                  </div>
+                {:else if field.format === 'trends'}
+                  <div class="trends-cell">
+                    <span class="badge {trendBadgeClass(row.trend)}">{trendLabel(row.trend)}</span>
+                    <div class="trend-bars">
+                      {#each TREND_METRICS as metric (metric.key)}
+                        {@const verdict = row.trend_metrics?.[metric.key]}
+                        <span
+                          class="trend-bar {trendBarClass(verdict)}"
+                          title={`${t(metric.labelKey)}: ${trendLabel(verdict)}`}
+                        ></span>
+                      {/each}
+                    </div>
+                  </div>
+                {:else if field.format === 'recommendation' || field.format === 'trend'}
                   <span class="badge {badgeClass(field, row)}">{formatCell(field, row)}</span>
                 {:else}
                   {formatCell(field, row)}
@@ -658,28 +901,110 @@
               </td>
             {/each}
           </tr>
+          {#if expanded[row.market_code]}
+            <tr class="detail-row">
+              <td colspan={columns.length + 2}>
+                {#if detailLoading[row.market_code]}
+                  <p class="detail-state">{t('analysis.detail.loading')}</p>
+                {:else if detailErrors[row.market_code]}
+                  <p class="detail-state error-text">{detailErrors[row.market_code]}</p>
+                {:else if details[row.market_code]}
+                  <div class="detail-panel">
+                    <StockAnalysisDetails
+                      analysis={details[row.market_code]}
+                      syncing={syncing}
+                      onrefresh={refresh}
+                    />
+                  </div>
+                {/if}
+              </td>
+            </tr>
+          {/if}
         {/each}
       </tbody>
-    </table>
-  </div>
+        </table>
+      </div>
+      {:else}
+        <EmptyState title={t('screener.noRows')} message={t('screener.noRowsMsg')} />
+      {/if}
+    </div>
+  </section>
 {/if}
 
-<StockAnalysisModal
-  open={detailOpen}
-  analysis={detail}
-  loading={detailLoading}
-  error={detailError}
-  syncing={syncing}
-  onclose={() => {
-    detailOpen = false;
-    detail = null;
-  }}
-  onrefresh={refresh}
-/>
 
 <style>
+  .universe-block {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+  .universe-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .universe-id h2 {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+  .eyebrow {
+    display: block;
+    margin-bottom: var(--space-1);
+    font-size: var(--font-size-xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .universe-meta {
+    margin: var(--space-1) 0 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .universe-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+  .switch {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
   .universe-select {
     max-width: 220px;
+  }
+  .quick-add {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .quick-add input {
+    width: 150px;
+  }
+  .quick-message {
+    margin: 0;
+    padding: var(--space-2) var(--space-4) 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+  }
+  .quick-message.error {
+    color: var(--color-danger);
+  }
+  .universe-body {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+  .universe-block > .sync-message {
+    margin: var(--space-3) var(--space-4) 0;
+  }
+  .empty-action {
+    margin-top: var(--space-3);
+    text-align: center;
   }
   .tool-panel {
     margin-bottom: var(--space-3);
@@ -726,11 +1051,6 @@
   .search {
     min-width: 260px;
     flex: 1;
-  }
-  .row-count {
-    margin-left: auto;
-    font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
   }
   .sync-message {
     margin: 0 0 var(--space-3);
@@ -834,15 +1154,127 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .expander-head,
+  .expander {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    width: 32px;
+    min-width: 32px;
+    padding-left: var(--space-2);
+    padding-right: 0;
+    background: var(--color-surface);
+  }
+  .expander-head {
+    background: var(--color-surface-alt);
+  }
+  .expand-btn {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--color-primary);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+  }
   .asset-head,
   .asset {
     position: sticky;
-    left: 0;
+    left: 32px;
     z-index: 1;
     background: var(--color-surface);
   }
   .asset-head {
     background: var(--color-surface-alt);
+  }
+  .quality-cell,
+  .trends-cell {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .quality-rail {
+    display: flex;
+    gap: 2px;
+  }
+  .quality-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-border);
+  }
+  .quality-dot.pass {
+    background: var(--color-success);
+  }
+  .quality-dot.fail {
+    background: var(--color-danger);
+  }
+  .quality-dot.unknown {
+    background: var(--color-border);
+  }
+  .quality-score {
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .trend-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+  }
+  .trend-bar {
+    width: 5px;
+    height: 12px;
+    border-radius: 2px;
+    background: var(--color-border);
+  }
+  .trend-bar.good {
+    background: var(--color-success);
+  }
+  .trend-bar.warn {
+    background: var(--color-warning);
+  }
+  .trend-bar.bad {
+    background: var(--color-danger);
+  }
+  .trend-bar.muted {
+    background: var(--color-border);
+  }
+  .detail-row td {
+    padding: 0;
+    white-space: normal;
+    background: var(--color-surface-alt);
+  }
+  .detail-panel {
+    padding: var(--space-4);
+    background: var(--color-surface);
+  }
+  .detail-state {
+    margin: 0;
+    padding: var(--space-4);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+  .error-text {
+    color: var(--color-danger);
+  }
+  .filter-empty {
+    color: var(--color-text-muted);
+  }
+  .quality-panel h3 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+  .quality-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: var(--space-3);
+  }
+  .quality-filter {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
   }
   .name {
     display: block;
