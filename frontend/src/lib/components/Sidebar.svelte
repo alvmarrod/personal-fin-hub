@@ -37,6 +37,7 @@
         { href: '/dividends', labelKey: 'sidebar.dividends', icon: 'dividend' },
         { href: '/performance', labelKey: 'sidebar.performance', icon: 'performance' },
         { href: '/strategy', labelKey: 'sidebar.strategy', icon: 'strategy' },
+        { href: '/asset-analysis', labelKey: 'sidebar.assetAnalysis', icon: 'screener' },
         { href: '/screener', labelKey: 'sidebar.screener', icon: 'screener' },
       ],
     },

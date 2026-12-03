@@ -1,15 +1,14 @@
 import { api } from './client.js';
 
+const base = (universe) => `/screener/universes/${encodeURIComponent(universe)}`;
+
 export const screenerApi = {
-  list: () => api.get('/market/screener'),
-  detail: (marketCode) => api.get(`/market/screener/${encodeURIComponent(marketCode)}`),
-  sync: (params = {}) => {
-    const query = new URLSearchParams();
-    if (params.full) query.set('full', 'true');
-    if (params.pace != null) query.set('pace', String(params.pace));
-    if (params.maxAgeHours != null) query.set('max_age_hours', String(params.maxAgeHours));
-    if (params.marketCode) query.set('market_code', params.marketCode);
-    const suffix = query.toString();
-    return api.post(`/market/sync-fundamentals${suffix ? `?${suffix}` : ''}`, {});
-  },
+  universes: () => api.get('/screener/universes'),
+  rows: (universe) => api.get(base(universe)),
+  detail: (universe, symbol) => api.get(`${base(universe)}/symbols/${encodeURIComponent(symbol)}`),
+  importSymbols: (universe, symbols, replace = false) =>
+    api.post(`${base(universe)}/symbols`, { symbols, replace }),
+  removeUniverse: (universe) => api.del(base(universe)),
+  startSync: (universe, full = false) => api.post(`${base(universe)}/sync${full ? '?full=true' : ''}`, {}),
+  status: (universe) => api.get(`${base(universe)}/sync`),
 };

@@ -693,7 +693,7 @@ class StockTrends(BaseModel):
     overall: str
 
 
-class ScreenerItem(BaseModel):
+class AnalysisItem(BaseModel):
     market_code: str
     ticker: str | None = None
     name: str | None = None
@@ -718,34 +718,116 @@ class ScreenerItem(BaseModel):
     trend: str | None = None
 
 
-class ScreenerCounts(BaseModel):
+class AnalysisCounts(BaseModel):
     total: int = 0
     stocks: int = 0
     analysed: int = 0
     stale: int = 0
 
 
-class ScreenerResponse(BaseModel):
+class AnalysisResponse(BaseModel):
     as_of: str | None = None
-    counts: ScreenerCounts
-    items: list[ScreenerItem] = []
+    counts: AnalysisCounts
+    items: list[AnalysisItem] = []
+
+
+class ScreenerImportRequest(BaseModel):
+    symbols: str
+    replace: bool = False
+
+
+class ScreenerImportResult(BaseModel):
+    universe: str
+    added: int = 0
+    removed: int = 0
+    total: int = 0
+
+
+class ScreenerUniverseInfo(BaseModel):
+    universe: str
+    total: int = 0
+    synced: int = 0
+    status: str = "idle"
+    done: int = 0
+    failed: int = 0
+    started_at: str | None = None
+    finished_at: str | None = None
+    message: str | None = None
+
+
+class ScreenerSyncStatus(BaseModel):
+    universe: str
+    status: str = "idle"
+    total: int = 0
+    done: int = 0
+    failed: int = 0
+    started_at: str | None = None
+    finished_at: str | None = None
+    message: str | None = None
+    running: bool = False
+
+
+class ScreenerRow(BaseModel):
+    market_code: str
+    name: str | None = None
+    sector: str | None = None
+    currency: str | None = None
+    price: float | None = None
+    price_growth_1y_pct: float | None = None
+    market_cap: float | None = None
+    pe: float | None = None
+    forward_pe: float | None = None
+    peg: float | None = None
+    roe_pct: float | None = None
+    roic_pct: float | None = None
+    debt_to_equity_pct: float | None = None
+    operating_margin_pct: float | None = None
+    profit_margin_pct: float | None = None
+    fcf_margin_pct: float | None = None
+    revenue_growth_pct: float | None = None
+    earnings_growth_pct: float | None = None
+    dividend_yield_pct: float | None = None
+    beta: float | None = None
+    overall_risk: int | None = None
+    recommendation: str | None = None
+    target_upside_pct: float | None = None
+    fair_value: float | None = None
+    margin_of_safety_pct: float | None = None
+    checklist_score: int | None = None
+    checklist_max: int | None = None
+    checklist_verdict: str | None = None
+    trend: str | None = None
+    fetched_at: str | None = None
+    stale: bool = False
+
+
+class ScreenerRowsResponse(BaseModel):
+    universe: str
+    as_of: str | None = None
+    total: int = 0
+    synced: int = 0
+    rows: list[ScreenerRow] = []
 
 
 class StockFundamentals(BaseModel):
     market_cap: float | None = None
     pe: float | None = None
     forward_pe: float | None = None
+    peg: float | None = None
     pb: float | None = None
     roe_pct: float | None = None
     roic_pct: float | None = None
     debt_to_equity_pct: float | None = None
+    operating_margin_pct: float | None = None
     profit_margin_pct: float | None = None
+    fcf_margin_pct: float | None = None
     revenue_growth_pct: float | None = None
     earnings_growth_pct: float | None = None
     free_cashflow: float | None = None
     dividend_yield_pct: float | None = None
     payout_ratio_pct: float | None = None
     beta: float | None = None
+    overall_risk: int | None = None
     week52_low: float | None = None
     week52_high: float | None = None
     analyst_target: float | None = None
@@ -753,11 +835,12 @@ class StockFundamentals(BaseModel):
     recommendation: str | None = None
 
 
-class StockAnalysis(ScreenerItem):
+class StockAnalysis(AnalysisItem):
     sector: str | None = None
     industry: str | None = None
     long_name: str | None = None
     description: str | None = None
+    price_growth_1y_pct: float | None = None
     fair_value_eps: float | None = None
     fair_value_growth_pct: float | None = None
     fair_value_eps_source: str | None = None

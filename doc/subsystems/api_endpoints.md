@@ -22,7 +22,8 @@
 | **Currencies** | GET `/currencies`, GET `/currencies/rates`, GET `/currencies/rates/{code}/{base_code}`, GET `/currencies/rates/{code}/{base_code}/history`, POST `/currencies/sync`, GET `/currencies/holdings`, GET `/currencies/rate-chart` | Read-only + sync. No CRUD UI exposed. |
 | **Prices** | GET, POST, PUT, DELETE `/prices` | Daily/timestamped market prices |
 | **Market Sync** | POST `/market/sync-prices` | Bulk price fetch from external API (paced + freshness skip) |
-| **Asset Analysis** | GET `/market/screener`, GET `/market/screener/{market_code}`, POST `/market/sync-fundamentals` | Fundamentals, fair value and five-year trends for the stock watchlist; cached and manually refreshed. See `doc/subsystems/views/screener.md` |
+| **Asset Analysis** | GET `/market/analysis`, GET `/market/analysis/{market_code}`, POST `/market/sync-fundamentals` | Fundamentals, fair value and five-year trends for the stock watchlist; cached and manually refreshed. See `doc/subsystems/views/asset_analysis.md` |
+| **Screener** | GET `/screener/universes`, POST `/screener/universes/{universe}/symbols`, DELETE `/screener/universes/{universe}`, GET `/screener/universes/{universe}`, GET `/screener/universes/{universe}/symbols/{symbol}`, POST `/screener/universes/{universe}/sync`, GET `/screener/universes/{universe}/sync` | Imported ticker universes, background analysis sync, flat rows for client-side filter/sort and the stored detail. See `doc/subsystems/views/screener.md` |
 | **Schedules** | GET, POST, PUT, DELETE `/schedules` | Recurring transactions |
 | **Balance Snapshots** | GET, POST, PUT, DELETE `/balance-snapshots` | Cash balance anchor for (entity, cash_pocket) pairs |
 | **Profiles** | GET, POST `/profiles`, GET, PATCH, DELETE `/profiles/{id}`, POST `/profiles/{id}/unlock` | Multitenancy; the active profile id is sent via the `X-Profile-ID` header on every other request |

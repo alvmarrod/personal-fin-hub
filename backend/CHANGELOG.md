@@ -2,6 +2,17 @@
 
 All notable changes to the backend service.
 
+## [0.40.0] — 2026-12-03
+
+### Added
+
+- **Screener universes**: `POST /screener/universes/{universe}/symbols` imports a ticker list, `POST .../sync` starts a background refresh with progress, and `GET .../{universe}` returns flat rows for client-side filtering. Each cached row reuses the per-stock analysis and adds operating margin, PEG and governance risk; the sync computes the 1-year split-adjusted price return from the payload history.
+- **Scheduled screener sync**: weekly background refresh controlled by `screener.sync_weekday` and `screener.sync_hour_utc`.
+
+### Changed
+
+- **Asset Analysis API**: the watchlist analysis moved from `/market/screener` to `/market/analysis`. This is breaking for direct API clients; the frontend uses the new path.
+
 ## [0.39.2] — 2026-12-03
 
 ### Fixed

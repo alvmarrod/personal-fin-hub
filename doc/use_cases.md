@@ -179,10 +179,21 @@ Covers all implemented and planned operations. Each use case describes:
 
 ### Tier 11 — Asset Analysis
 
-[→ uc_11_market_screener.md](uc_11_market_screener.md)
+[→ uc_11_asset_analysis.md](uc_11_asset_analysis.md)
 
 | UC | Title | Status |
 |----|-------|--------|
 | UC-64 | View asset analysis | ✅ |
 | UC-65 | Refresh market fundamentals | ✅ |
 | UC-66 | Assess a stock | ✅ |
+
+### Tier 12 — Screener
+
+[→ uc_12_screener.md](uc_12_screener.md)
+
+| UC | Title | Status |
+|----|-------|--------|
+| UC-67 | Import a universe | ✅ |
+| UC-68 | Sync a universe | ✅ |
+| UC-69 | Filter and rank the rows | ✅ |
+| UC-70 | Inspect one symbol | ✅ |

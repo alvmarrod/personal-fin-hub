@@ -1,4 +1,4 @@
-"""Global market fundamentals cache for the market screener.
+"""Global market fundamentals cache for the asset analysis.
 
 One row per market asset. The analysis is derived on request; the table stores
 the raw external payload and its fetch time.

@@ -1,9 +1,9 @@
 # Plan — Asset Analysis
 
-**Status**: implemented (BE 0.39.2 / FE 0.45.2).
+**Status**: implemented (BE 0.40.0 / FE 0.46.0).
 **Source** (planned): `backend/services/fundamentals_sync_svc.py`,
-`backend/services/screener_svc.py`, `backend/routes/market.py`,
-`frontend/src/routes/screener/+page.svelte`.
+`backend/services/analysis_svc.py`, `backend/routes/market.py`,
+`frontend/src/routes/asset-analysis/+page.svelte`.
 **Depends on**: `market_assets` (the watchlist), `portfolio_assets` (the held
 flag), `prices` (the latest price), `currencies`, and the external Market API.
 
@@ -28,7 +28,7 @@ request count bounded and matches the rate-limit constraints of the price sync.
 - No investment advice, recommendations or automatic orders.
 - No tax, fee or portfolio-return modelling in this view.
 - No ETF, fund or crypto fundamentals in v1. They are excluded from the
-  screener.
+  analysis.
 - No top picks in v1. The ranking idea is recorded as a future extension.
 - No intraday analysis or price prediction.
 - No extra Market API requests for calculated fields. The engine derives them
@@ -334,12 +334,12 @@ All routes are profile-scoped (`X-Profile-ID`).
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/market/screener` | List every market asset with the summary analysis |
-| `GET` | `/market/screener/{market_code}` | Full analysis for one asset |
+| `GET` | `/market/analysis` | List every market asset with the summary analysis |
+| `GET` | `/market/analysis/{market_code}` | Full analysis for one asset |
 | `POST` | `/market/sync-fundamentals` | Refresh the fundamentals cache |
 
 The analysis routes are declared **before** `GET /market/{symbol}`. Otherwise the
-symbol route captures `screener`.
+symbol route captures `analysis`.
 
 ### List response
 
@@ -419,7 +419,7 @@ The detail adds:
 
 ## View
 
-One page, `/screener`, under **Investments**.
+One page, `/asset-analysis`, under **Investments**.
 
 ```text
 Asset Analysis                               [Refresh fundamentals]  Native currencies
@@ -513,7 +513,7 @@ model or ML is optional and is not part of this plan.
 
 **E2E**
 
-- `/screener` loads and shows the page title.
+- `/asset-analysis` loads and shows the page title.
 
 ## Delivery
 

@@ -1,198 +1,478 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
   import { screenerApi } from '$lib/api/screener.js';
-  import { formatAmount, formatPercent, maskAmount } from '$lib/utils/format.svelte';
-  import { createTableSort } from '$lib/utils/tableSort.svelte.js';
+  import { formatAmount, formatDate, formatPercent, maskAmount } from '$lib/utils/format.svelte';
+  import {
+    DEFAULT_COLUMNS,
+    SCREENER_FIELDS,
+    applyFilters,
+    bandFor,
+    computeBands,
+    sortRows,
+  } from '$lib/utils/screening.js';
   import PageHeader from '$lib/components/PageHeader.svelte';
   import Button from '$lib/components/Button.svelte';
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
-  import SortableTh from '$lib/components/SortableTh.svelte';
   import StockAnalysisModal from '$lib/components/modals/StockAnalysisModal.svelte';
 
-  let loading = $state(true);
-  let error = $state(null);
+  const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell'];
+  const TREND_OPTIONS = ['growing', 'improving', 'stable', 'mixed', 'volatile', 'declining', 'deteriorating', 'insufficient'];
+  const REC_KEYS = {
+    strong_buy: 'screener.rec.strongBuy',
+    buy: 'screener.rec.buy',
+    hold: 'screener.rec.hold',
+    sell: 'screener.rec.sell',
+    strong_sell: 'screener.rec.strongSell',
+    outperform: 'screener.rec.buy',
+    underperform: 'screener.rec.sell',
+  };
+  const fieldMap = Object.fromEntries(SCREENER_FIELDS.map((field) => [field.key, field]));
+
+  let universes = $state([]);
+  let universe = $state('');
   let data = $state(null);
-  let syncing = $state(false);
-  let syncMessage = $state('');
+  let loading = $state(true);
+  let error = $state('');
+  let importOpen = $state(false);
+  let importName = $state('');
+  let importText = $state('');
+  let importReplace = $state(false);
+  let importing = $state(false);
+  let importError = $state('');
+  let syncStatus = $state(null);
+  let syncError = $state('');
+  let pollTimer = null;
+  let stateReady = $state(false);
+
+  let filters = $state({ text: '', ranges: {}, categories: {} });
+  let sortLayers = $state([]);
+  let visible = $state([...DEFAULT_COLUMNS]);
+  let showFilters = $state(false);
+  let showSort = $state(false);
+  let showColumns = $state(false);
+  let sortField = $state('margin_of_safety_pct');
+  let sortMode = $state('value-desc');
 
   let detailOpen = $state(false);
   let detail = $state(null);
   let detailLoading = $state(false);
   let detailError = $state('');
-  let detailSyncing = $state(false);
 
-  let items = $derived(data?.items ?? []);
-  let counts = $derived(data?.counts ?? { total: 0, stocks: 0, analysed: 0, stale: 0 });
+  let rows = $derived(data?.rows ?? []);
+  let bands = $derived(computeBands(rows));
+  let filtered = $derived(applyFilters(rows, filters));
+  let sorted = $derived(sortRows(filtered, sortLayers, fieldMap, bands));
+  let columns = $derived(SCREENER_FIELDS.filter((field) => visible.includes(field.key)));
+  let sectors = $derived(
+    [...new Set(rows.map((row) => row.sector).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+  );
+  let syncing = $derived(syncStatus?.running ?? false);
+  let hasFilters = $derived(
+    filters.text.trim() !== '' ||
+      Object.values(filters.ranges).some((range) => range.min !== '' || range.max !== '') ||
+      Object.values(filters.categories).some(Boolean),
+  );
 
-  const COLUMNS = [
-    { key: 'market_code', labelKey: 'screener.table.asset', align: 'left' },
-    { key: 'price', labelKey: 'screener.table.price', align: 'right', numeric: true },
-    { key: 'fair_value', labelKey: 'screener.table.fairValue', align: 'right', numeric: true },
-    { key: 'margin_of_safety_pct', labelKey: 'screener.table.margin', align: 'right', numeric: true },
-    { key: 'pe', labelKey: 'screener.table.pe', align: 'right', numeric: true },
-    { key: 'roe_pct', labelKey: 'screener.table.roe', align: 'right', numeric: true },
-    { key: 'checklist_score', labelKey: 'screener.table.score', align: 'right', numeric: true },
-    { key: 'trend', labelKey: 'screener.table.trend', align: 'left' },
-    { key: 'checklist_verdict', labelKey: 'screener.table.verdict', align: 'left' },
-  ];
-
-  const tableSorter = createTableSort(COLUMNS, { initialKey: 'checklist_score', initialDir: 'desc' });
-
-  function verdictFor(item) {
-    if (!item.has_fundamentals) return 'not_fetched';
-    return item.checklist_verdict ?? 'insufficient';
-  }
-
-  function verdictLabel(item) {
-    const value = verdictFor(item);
-    if (value === 'not_fetched') return t('screener.verdict.notFetched');
-    return t(`screener.verdict.${value}`);
-  }
-
-  function verdictClass(item) {
-    const value = verdictFor(item);
-    if (value === 'strong' || value === 'good') return 'verdict-good';
-    if (value === 'weak') return 'verdict-bad';
-    if (value === 'fair') return 'verdict-warn';
-    return 'verdict-muted';
-  }
-
-  function trendLabel(value) {
-    return t(`screener.trend.${value ?? 'insufficient'}`);
-  }
-
-  function trendClass(value) {
-    if (value === 'growing' || value === 'improving') return 'trend-good';
-    if (value === 'declining' || value === 'deteriorating') return 'trend-bad';
-    if (value === 'volatile' || value === 'mixed') return 'trend-warn';
-    if (value === 'stable') return 'trend-neutral';
-    return 'trend-muted';
-  }
-
-  function money(value, currency) {
-    if (value == null) return '—';
-    const code = currency ?? '';
-    return maskAmount(`${formatAmount(value)} ${code}`.trim(), code);
-  }
-
-  function priceText(item) {
-    return money(item.price, item.currency);
-  }
-
-  function fairText(item) {
-    return money(item.fair_value, item.currency);
-  }
-
-  function marginText(item) {
-    return item.margin_of_safety_pct == null ? '—' : formatPercent(item.margin_of_safety_pct, { sign: true });
-  }
-
-  function ratioText(value) {
-    return value == null ? '—' : formatAmount(value);
-  }
-
-  function roeText(item) {
-    return item.roe_pct == null ? '—' : formatPercent(item.roe_pct);
-  }
-
-  function scoreText(item) {
-    if (item.checklist_score == null || item.checklist_max == null) return '—';
-    return `${item.checklist_score}/${item.checklist_max}`;
-  }
-
-  let sorted = $derived(tableSorter.sorted(items));
-
-  let averageScore = $derived.by(() => {
-    const scored = items.filter((item) => item.checklist_score != null && item.checklist_max);
-    if (!scored.length) return '—';
-    const ratio = scored.reduce((total, item) => total + item.checklist_score / item.checklist_max, 0) / scored.length;
-    return `${(ratio * 8).toFixed(1)} / 8`;
+  $effect(() => {
+    if (!stateReady || !universe) return;
+    try {
+      localStorage.setItem(
+        `screener:${universe}`,
+        JSON.stringify({ filters, sortLayers, visible }),
+      );
+    } catch {
+      // Private mode or a full storage quota: the screen still works.
+    }
   });
 
-  let belowFair = $derived(items.filter((item) => (item.margin_of_safety_pct ?? 0) > 0).length);
+  onMount(async () => {
+    await loadUniverses();
+    loading = false;
+  });
 
-  async function load() {
-    loading = true;
-    error = null;
+  onDestroy(stopPolling);
+
+  function message(e) {
+    return typeof e?.message === 'string' ? e.message : t('screener.loadFailed');
+  }
+
+  async function loadUniverses() {
     try {
-      data = await screenerApi.list();
+      universes = await screenerApi.universes();
+      if (!universes.length) {
+        universe = '';
+        data = null;
+        return;
+      }
+      if (!universe || !universes.some((item) => item.universe === universe)) {
+        await selectUniverse(universes[0].universe);
+      }
     } catch (e) {
-      error = typeof e?.message === 'string' ? e.message : t('screener.loadFailed');
-    } finally {
-      loading = false;
+      error = message(e);
     }
   }
 
-  onMount(load);
+  function loadState(name) {
+    stateReady = false;
+    filters = { text: '', ranges: {}, categories: {} };
+    sortLayers = [];
+    visible = [...DEFAULT_COLUMNS];
+    try {
+      const raw = localStorage.getItem(`screener:${name}`);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved.filters && typeof saved.filters === 'object') {
+        filters = {
+          text: saved.filters.text ?? '',
+          ranges: saved.filters.ranges ?? {},
+          categories: saved.filters.categories ?? {},
+        };
+      }
+      if (Array.isArray(saved.sortLayers)) sortLayers = saved.sortLayers;
+      if (Array.isArray(saved.visible) && saved.visible.length) visible = saved.visible;
+    } catch {
+      // Ignore a malformed saved screen.
+    }
+  }
 
-  function syncSummary(result) {
-    if (result.busy) return t('screener.refreshBusy');
-    if (result.circuit_open) return t('screener.circuitOpen');
-    return t('screener.refreshSummary', {
-      synced: result.synced ?? 0,
-      skipped: result.skipped ?? 0,
-      failed: result.errors?.length ?? 0,
-    });
+  async function selectUniverse(name) {
+    stopPolling();
+    universe = name;
+    loadState(name);
+    data = null;
+    error = '';
+    syncError = '';
+    loading = true;
+    try {
+      data = await screenerApi.rows(name);
+      syncStatus = await screenerApi.status(name).catch(() => null);
+      if (syncStatus?.running) startPolling();
+    } catch (e) {
+      error = message(e);
+    } finally {
+      loading = false;
+      stateReady = true;
+    }
+  }
+
+  async function loadRows() {
+    if (!universe) return;
+    try {
+      data = await screenerApi.rows(universe);
+    } catch (e) {
+      error = message(e);
+    }
   }
 
   async function refresh() {
-    if (syncing) return;
-    syncing = true;
-    syncMessage = '';
+    if (!universe || syncing) return;
+    syncError = '';
     try {
-      const result = await screenerApi.sync({ maxAgeHours: 168 });
-      syncMessage = syncSummary(result);
-      await load();
+      syncStatus = await screenerApi.startSync(universe);
+      startPolling();
     } catch (e) {
-      error = typeof e?.message === 'string' ? e.message : t('screener.loadFailed');
-    } finally {
-      syncing = false;
+      syncError = message(e);
     }
   }
 
-  async function openDetail(item) {
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(async () => {
+      const current = universe;
+      try {
+        const status = await screenerApi.status(current);
+        if (current !== universe) return;
+        syncStatus = status;
+        if (!status.running) {
+          stopPolling();
+          await loadRows();
+          await loadUniverses();
+        }
+      } catch {
+        stopPolling();
+      }
+    }, 3000);
+  }
+
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function submitImport() {
+    const name = importName.trim() || universe || 'My universe';
+    if (!importText.trim()) return;
+    importing = true;
+    importError = '';
+    try {
+      await screenerApi.importSymbols(name, importText, importReplace);
+      importOpen = false;
+      importText = '';
+      importName = '';
+      importReplace = false;
+      await loadUniverses();
+      await selectUniverse(name);
+    } catch (e) {
+      importError = message(e);
+    } finally {
+      importing = false;
+    }
+  }
+
+  async function removeUniverse() {
+    if (!universe || !window.confirm(t('screener.deleteConfirm'))) return;
+    try {
+      await screenerApi.removeUniverse(universe);
+      universe = '';
+      data = null;
+      await loadUniverses();
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  async function openDetail(row) {
+    if (!universe) return;
     detailOpen = true;
     detail = null;
     detailError = '';
     detailLoading = true;
     try {
-      detail = await screenerApi.detail(item.market_code);
+      detail = await screenerApi.detail(universe, row.market_code);
     } catch (e) {
-      detailError = typeof e?.message === 'string' ? e.message : t('screener.detail.failed');
+      detailError = message(e);
     } finally {
       detailLoading = false;
     }
   }
 
-  async function refreshDetail() {
-    if (!detail || detailSyncing) return;
-    detailSyncing = true;
-    try {
-      const result = await screenerApi.sync({ marketCode: detail.market_code, full: true });
-      syncMessage = syncSummary(result);
-      detail = await screenerApi.detail(detail.market_code);
-      await load();
-    } catch (e) {
-      detailError = typeof e?.message === 'string' ? e.message : t('screener.detail.failed');
-    } finally {
-      detailSyncing = false;
+  function recommendationLabel(value) {
+    return value ? t(REC_KEYS[value] ?? value) : '—';
+  }
+
+  function trendLabel(value) {
+    return value ? t(`analysis.trend.${value}`) : '—';
+  }
+
+  function money(value, currency) {
+    const code = currency ?? '';
+    return maskAmount(`${formatAmount(value)} ${code}`.trim(), code);
+  }
+
+  function compactNumber(value) {
+    const absolute = Math.abs(value);
+    for (const [size, suffix] of [
+      [1e12, 'T'],
+      [1e9, 'B'],
+      [1e6, 'M'],
+      [1e3, 'K'],
+    ]) {
+      if (absolute >= size) return `${formatAmount(value / size)}${suffix}`;
+    }
+    return formatAmount(value);
+  }
+
+  function formatCell(field, row) {
+    if (field.format === 'recommendation') return recommendationLabel(row[field.key]);
+    if (field.format === 'trend') return trendLabel(row[field.key]);
+    const value = row[field.key];
+    if (value == null) return '—';
+    switch (field.format) {
+      case 'pct':
+        return formatPercent(value, { sign: field.sign });
+      case 'money':
+        return money(value, row.currency);
+      case 'marketCap':
+        return `${compactNumber(value)}${row.currency ? ` ${row.currency}` : ''}`;
+      case 'score':
+        return `${value}/${row.checklist_max ?? 8}`;
+      case 'text':
+        return value;
+      default:
+        return formatAmount(value);
     }
   }
+
+  function cellClass(field, row) {
+    if (field.format === 'recommendation' || field.format === 'trend') return '';
+    const band = bandFor(field, row[field.key], bands[field.key] ?? []);
+    return band ? `band-${band}` : '';
+  }
+
+  function badgeClass(field, row) {
+    const band = bandFor(field, row[field.key], bands[field.key] ?? []);
+    if (band === 'green') return 'verdict-good';
+    if (band === 'yellow') return 'verdict-warn';
+    if (band === 'red') return 'verdict-bad';
+    return 'verdict-muted';
+  }
+
+  function alignClass(field) {
+    return ['pct', 'number', 'money', 'marketCap', 'score'].includes(field.format) ? 'num' : '';
+  }
+
+  function rangeFor(key) {
+    return filters.ranges[key] ?? { min: '', max: '' };
+  }
+
+  function setText(value) {
+    filters = { ...filters, text: value };
+  }
+
+  function setRange(key, part, value) {
+    filters = {
+      ...filters,
+      ranges: { ...filters.ranges, [key]: { ...rangeFor(key), [part]: value } },
+    };
+  }
+
+  function setCategory(key, value) {
+    filters = { ...filters, categories: { ...filters.categories, [key]: value } };
+  }
+
+  function clearFilters() {
+    filters = { text: '', ranges: {}, categories: {} };
+  }
+
+  function setSort(fieldKey) {
+    const isCategory = fieldMap[fieldKey]?.band === 'category';
+    const mode = isCategory ? 'category' : 'value';
+    const existing = sortLayers.find((layer) => layer.field === fieldKey && layer.mode === mode);
+    const dir = existing
+      ? existing.dir === 'asc'
+        ? 'desc'
+        : 'asc'
+      : isCategory || fieldMap[fieldKey]?.format === 'text'
+        ? 'asc'
+        : 'desc';
+    sortLayers = [
+      { field: fieldKey, mode, dir },
+      ...sortLayers.filter((layer) => !(layer.field === fieldKey && layer.mode === mode)),
+    ];
+  }
+
+  function sortIndicator(fieldKey) {
+    const layer = sortLayers.find((item) => item.field === fieldKey);
+    if (!layer) return '';
+    return layer.dir === 'asc' ? '▲' : '▼';
+  }
+
+  function addSort() {
+    const field = fieldMap[sortField];
+    if (!field) return;
+    let mode = field.band === 'category' ? 'category' : 'value';
+    let dir = 'desc';
+    if (sortMode === 'value-asc' || sortMode === 'category-asc') dir = 'asc';
+    else if (sortMode === 'band-green') {
+      mode = 'band';
+      dir = 'asc';
+    } else if (sortMode === 'band-red') {
+      mode = 'band';
+      dir = 'desc';
+    }
+    sortLayers = [...sortLayers, { field: sortField, mode, dir }];
+  }
+
+  function removeSort(index) {
+    sortLayers = sortLayers.filter((_, position) => position !== index);
+  }
+
+  function moveSort(index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= sortLayers.length) return;
+    const next = [...sortLayers];
+    [next[index], next[target]] = [next[target], next[index]];
+    sortLayers = next;
+  }
+
+  function sortLabel(layer) {
+    if (layer.mode === 'band') {
+      return layer.dir === 'asc' ? t('screener.sort.bandGreen') : t('screener.sort.bandRed');
+    }
+    if (layer.mode === 'category') {
+      return layer.dir === 'asc' ? t('screener.sort.categoryAsc') : t('screener.sort.categoryDesc');
+    }
+    return layer.dir === 'asc' ? t('screener.sort.valueAsc') : t('screener.sort.valueDesc');
+  }
+
+  function toggleColumn(key) {
+    visible = visible.includes(key) ? visible.filter((item) => item !== key) : [...visible, key];
+  }
+
+  function bandTitle(field) {
+    if (field.band === 'sign') return t('screener.band.sign');
+    if (field.band !== 'cluster') return '';
+    const cuts = bands[field.key] ?? [];
+    const formatCut = field.format === 'pct' ? (cut) => formatPercent(cut) : (cut) => formatAmount(cut);
+    return cuts.length
+      ? t('screener.band.cuts', { cuts: cuts.map(formatCut).join(' · ') })
+      : '';
+  }
+
 </script>
 
-<PageHeader title={t('screener.title')} subtitle={t('screener.subtitle')}>
+<PageHeader title={t('screener.pageTitle')} subtitle={t('screener.pageSubtitle')}>
   {#snippet actions()}
-    <span class="currency-note">{t('screener.nativeCurrency')}</span>
-    <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
-      {syncing ? t('screener.refreshing') : t('screener.refresh')}
+    {#if universes.length}
+      <select
+        class="universe-select"
+        value={universe}
+        onchange={(event) => selectUniverse(event.target.value)}
+        aria-label={t('screener.universe')}
+      >
+        {#each universes as item (item.universe)}
+          <option value={item.universe}>{item.universe}</option>
+        {/each}
+      </select>
+    {/if}
+    <Button variant="secondary" size="sm" onclick={() => (importOpen = !importOpen)}>
+      {t('screener.import')}
     </Button>
+    {#if universe}
+      <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
+        {syncing ? t('screener.syncing') : t('screener.sync')}
+      </Button>
+    {/if}
   {/snippet}
 </PageHeader>
 
-{#if syncMessage}
-  <p class="sync-message">{syncMessage}</p>
+{#if importOpen}
+  <section class="tool-panel import-panel">
+    <h3>{t('screener.importTitle')}</h3>
+    <label class="field">
+      <span>{t('screener.importName')}</span>
+      <input value={importName} placeholder="S&P 500" oninput={(event) => (importName = event.target.value)} />
+    </label>
+    <label class="field">
+      <span>{t('screener.importHint')}</span>
+      <textarea
+        rows="6"
+        placeholder={t('screener.importPlaceholder')}
+        value={importText}
+        oninput={(event) => (importText = event.target.value)}
+      ></textarea>
+    </label>
+    <label class="check">
+      <input type="checkbox" checked={importReplace} onchange={(event) => (importReplace = event.target.checked)} />
+      {t('screener.importReplace')}
+    </label>
+    {#if importError}<p class="error-message">{importError}</p>{/if}
+    <div class="panel-actions">
+      <Button size="sm" onclick={submitImport} disabled={importing || !importText.trim()}>
+        {importing ? t('screener.syncing') : t('screener.importSubmit')}
+      </Button>
+      <Button variant="secondary" size="sm" onclick={() => (importOpen = false)}>
+        {t('screener.importCancel')}
+      </Button>
+      {#if universe}
+        <Button variant="danger" size="sm" onclick={removeUniverse}>{t('screener.deleteUniverse')}</Button>
+      {/if}
+    </div>
+  </section>
 {/if}
 
 {#if loading}
@@ -200,61 +480,183 @@
 {:else if error}
   <div class="error-card">
     <p class="error-message">{error}</p>
-    <Button variant="secondary" size="sm" onclick={load}>{t('common.retry')}</Button>
+    <Button variant="secondary" size="sm" onclick={() => selectUniverse(universe)}>{t('common.retry')}</Button>
   </div>
-{:else if counts.total === 0}
-  <EmptyState title={t('screener.emptyTitle')} message={t('screener.emptyMsg')} />
-  <div class="empty-action">
-    <a class="link-btn" href="/market-assets">{t('screener.openMarketAssets')}</a>
-  </div>
+{:else if !universes.length}
+  <EmptyState title={t('screener.noUniverses')} message={t('screener.noUniversesMsg')} />
+{:else if !rows.length}
+  <EmptyState title={t('screener.noRows')} message={t('screener.noRowsMsg')} />
 {:else}
-  <div class="summary">
-    <div class="summary-card">
-      <span class="summary-label">{t('screener.summary.stocks')}</span>
-      <strong>{counts.total}</strong>
-    </div>
-    <div class="summary-card">
-      <span class="summary-label">{t('screener.summary.analysed')}</span>
-      <strong>{counts.analysed}</strong>
-    </div>
-    <div class="summary-card">
-      <span class="summary-label">{t('screener.summary.belowFair')}</span>
-      <strong>{belowFair}</strong>
-    </div>
-    <div class="summary-card">
-      <span class="summary-label">{t('screener.summary.avgScore')}</span>
-      <strong>{averageScore}</strong>
-    </div>
+  <div class="toolbar">
+    <input
+      class="search"
+      type="search"
+      placeholder={t('screener.search')}
+      value={filters.text}
+      oninput={(event) => setText(event.target.value)}
+    />
+    <Button variant="secondary" size="sm" onclick={() => (showFilters = !showFilters)}>
+      {t('screener.filters')}{hasFilters ? ' •' : ''}
+    </Button>
+    {#if hasFilters}
+      <Button variant="secondary" size="sm" onclick={clearFilters}>{t('screener.clearFilters')}</Button>
+    {/if}
+    <Button variant="secondary" size="sm" onclick={() => (showSort = !showSort)}>
+      {t('screener.sort')}{sortLayers.length ? ` (${sortLayers.length})` : ''}
+    </Button>
+    <Button variant="secondary" size="sm" onclick={() => (showColumns = !showColumns)}>
+      {t('screener.columns')}
+    </Button>
+    <span class="row-count">{t('screener.rowsCount', { shown: sorted.length, total: rows.length })}</span>
   </div>
+
+  {#if syncError}<p class="sync-message error-message">{syncError}</p>{/if}
+  {#if syncStatus?.running}
+    <p class="sync-message">{t('screener.syncing')} — {syncStatus.done}/{syncStatus.total}</p>
+  {:else if data?.as_of}
+    <p class="sync-message">{t('screener.lastSync', { date: formatDate(data.as_of) })}</p>
+  {/if}
+
+  {#if showSort}
+    <section class="tool-panel">
+      <div class="sort-list">
+        {#each sortLayers as layer, index (index)}
+          <div class="sort-row">
+            <span class="sort-field">{t(fieldMap[layer.field]?.labelKey ?? layer.field)}</span>
+            <span class="sort-dir">{sortLabel(layer)}</span>
+            <button type="button" class="icon-btn" onclick={() => moveSort(index, -1)} disabled={index === 0}>↑</button>
+            <button
+              type="button"
+              class="icon-btn"
+              onclick={() => moveSort(index, 1)}
+              disabled={index === sortLayers.length - 1}
+            >↓</button>
+            <button type="button" class="icon-btn" onclick={() => removeSort(index)}>✕</button>
+          </div>
+        {/each}
+        {#if !sortLayers.length}<p class="muted">{t('screener.sortHint')}</p>{/if}
+      </div>
+      <div class="sort-add">
+        <select bind:value={sortField}>
+          {#each SCREENER_FIELDS.filter((field) => field.band !== 'none') as field (field.key)}
+            <option value={field.key}>{t(field.labelKey)}</option>
+          {/each}
+        </select>
+        <select bind:value={sortMode}>
+          <option value="value-desc">{t('screener.sort.valueDesc')}</option>
+          <option value="value-asc">{t('screener.sort.valueAsc')}</option>
+          {#if fieldMap[sortField]?.band === 'cluster'}
+            <option value="band-green">{t('screener.sort.bandGreen')}</option>
+            <option value="band-red">{t('screener.sort.bandRed')}</option>
+          {:else if fieldMap[sortField]?.band === 'category'}
+            <option value="category-asc">{t('screener.sort.categoryAsc')}</option>
+            <option value="category-desc">{t('screener.sort.categoryDesc')}</option>
+          {/if}
+        </select>
+        <Button size="sm" onclick={addSort}>{t('screener.addSort')}</Button>
+      </div>
+    </section>
+  {/if}
+
+  {#if showColumns}
+    <section class="tool-panel columns-panel">
+      {#each SCREENER_FIELDS as field (field.key)}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={visible.includes(field.key)}
+            onchange={() => toggleColumn(field.key)}
+          />
+          {t(field.labelKey)}
+        </label>
+      {/each}
+    </section>
+  {/if}
 
   <div class="table-wrap">
     <table class="data-table">
       <thead>
         <tr>
-          {#each COLUMNS as col (col.key)}
-            <SortableTh {col} sorter={tableSorter} />
+          <th class="asset-head">{t('analysis.table.asset')}</th>
+          {#each columns as field (field.key)}
+            <th class={alignClass(field)} title={bandTitle(field)}>
+              <button type="button" class="th-sort" onclick={() => setSort(field.key)}>
+                {t(field.labelKey)}<span class="arrow">{sortIndicator(field.key)}</span>
+              </button>
+            </th>
           {/each}
         </tr>
+        {#if showFilters}
+          <tr class="filter-row">
+            <th>
+              <input
+                type="search"
+                placeholder={t('screener.search')}
+                value={filters.text}
+                oninput={(event) => setText(event.target.value)}
+              />
+            </th>
+            {#each columns as field (field.key)}
+              <th class={alignClass(field)}>
+                {#if field.format === 'text'}
+                  <select value={filters.categories[field.key] ?? ''} onchange={(event) => setCategory(field.key, event.target.value)}>
+                    <option value="">{t('screener.all')}</option>
+                    {#each sectors as sector (sector)}
+                      <option value={sector}>{sector}</option>
+                    {/each}
+                  </select>
+                {:else if field.format === 'recommendation'}
+                  <select value={filters.categories[field.key] ?? ''} onchange={(event) => setCategory(field.key, event.target.value)}>
+                    <option value="">{t('screener.all')}</option>
+                    {#each RECOMMENDATIONS as value (value)}
+                      <option value={value}>{recommendationLabel(value)}</option>
+                    {/each}
+                  </select>
+                {:else if field.format === 'trend'}
+                  <select value={filters.categories[field.key] ?? ''} onchange={(event) => setCategory(field.key, event.target.value)}>
+                    <option value="">{t('screener.all')}</option>
+                    {#each TREND_OPTIONS as value (value)}
+                      <option value={value}>{trendLabel(value)}</option>
+                    {/each}
+                  </select>
+                {:else}
+                  <div class="range">
+                    <input
+                      type="number"
+                      placeholder={t('screener.min')}
+                      value={rangeFor(field.key).min}
+                      oninput={(event) => setRange(field.key, 'min', event.target.value)}
+                    />
+                    <input
+                      type="number"
+                      placeholder={t('screener.max')}
+                      value={rangeFor(field.key).max}
+                      oninput={(event) => setRange(field.key, 'max', event.target.value)}
+                    />
+                  </div>
+                {/if}
+              </th>
+            {/each}
+          </tr>
+        {/if}
       </thead>
       <tbody>
-        {#each sorted as item (item.market_code)}
-          <tr class="row" onclick={() => openDetail(item)}>
-            <td>
-              <span class="name">{item.ticker || item.market_code}</span>
-              <span class="desc">{item.name}</span>
-              {#if item.stale}<span class="badge verdict-warn">{t('screener.stale')}</span>{/if}
+        {#each sorted as row (row.market_code)}
+          <tr class="row" onclick={() => openDetail(row)}>
+            <td class="asset">
+              <span class="name">{row.market_code}</span>
+              <span class="desc">{row.name}</span>
+              {#if row.stale}<span class="badge verdict-warn">{t('analysis.stale')}</span>{/if}
             </td>
-            <td class="num">{priceText(item)}</td>
-            <td class="num">
-              {fairText(item)}
-              {#if item.fair_value_flagged}<span class="fair-warning-mark" title={t('screener.fairValueWarning')}>⚠</span>{/if}
-            </td>
-            <td class="num">{marginText(item)}</td>
-            <td class="num">{ratioText(item.pe)}</td>
-            <td class="num">{roeText(item)}</td>
-            <td class="num">{scoreText(item)}</td>
-            <td><span class="badge {trendClass(item.trend)}">{item.trend ? trendLabel(item.trend) : '—'}</span></td>
-            <td><span class="badge {verdictClass(item)}">{verdictLabel(item)}</span></td>
+            {#each columns as field (field.key)}
+              <td class="{alignClass(field)} {cellClass(field, row)}">
+                {#if field.format === 'recommendation' || field.format === 'trend'}
+                  <span class="badge {badgeClass(field, row)}">{formatCell(field, row)}</span>
+                {:else}
+                  {formatCell(field, row)}
+                {/if}
+              </td>
+            {/each}
           </tr>
         {/each}
       </tbody>
@@ -267,13 +669,66 @@
   analysis={detail}
   loading={detailLoading}
   error={detailError}
-  syncing={detailSyncing}
-  onclose={() => { detailOpen = false; detail = null; }}
-  onrefresh={refreshDetail}
+  syncing={syncing}
+  onclose={() => {
+    detailOpen = false;
+    detail = null;
+  }}
+  onrefresh={refresh}
 />
 
 <style>
-  .currency-note {
+  .universe-select {
+    max-width: 220px;
+  }
+  .tool-panel {
+    margin-bottom: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+  .import-panel h3 {
+    margin: 0 0 var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .field textarea {
+    font-family: var(--font-mono);
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-right: var(--space-3);
+    font-size: var(--font-size-sm);
+  }
+  .panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+  }
+  .search {
+    min-width: 260px;
+    flex: 1;
+  }
+  .row-count {
+    margin-left: auto;
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
   }
@@ -286,28 +741,62 @@
     font-size: var(--font-size-sm);
     color: var(--color-text-secondary);
   }
-  .summary {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-  }
-  .summary-card {
+  .error-card {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-sm);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-danger);
+    border-radius: var(--radius-md);
   }
-  .summary-label {
+  .error-message {
+    margin: 0;
+    color: var(--color-danger);
+  }
+  .muted {
+    margin: 0 0 var(--space-2);
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
   }
-  .summary-card strong {
-    font-size: var(--font-size-xl);
+  .sort-list {
+    margin-bottom: var(--space-3);
+  }
+  .sort-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) 0;
+    font-size: var(--font-size-sm);
+  }
+  .sort-field {
+    min-width: 180px;
+    font-weight: var(--font-weight-medium);
+  }
+  .sort-dir {
+    min-width: 110px;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+  .sort-add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .icon-btn {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    padding: 0 var(--space-2);
+    cursor: pointer;
+  }
+  .icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .columns-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: var(--space-2);
   }
   .table-wrap {
     overflow-x: auto;
@@ -330,6 +819,7 @@
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     background: var(--color-surface-alt);
+    vertical-align: bottom;
   }
   .data-table tr:last-child td {
     border-bottom: none;
@@ -344,9 +834,15 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .fair-warning-mark {
-    color: var(--color-warning);
-    margin-left: var(--space-1);
+  .asset-head,
+  .asset {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-surface);
+  }
+  .asset-head {
+    background: var(--color-surface-alt);
   }
   .name {
     display: block;
@@ -354,6 +850,9 @@
   }
   .desc {
     display: block;
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
   }
@@ -362,53 +861,53 @@
     border-radius: var(--radius-sm);
     font-size: var(--font-size-xs);
   }
-  .verdict-good,
-  .trend-good {
+  .verdict-good {
     background: var(--color-success-bg);
     color: var(--color-success);
   }
-  .verdict-bad,
-  .trend-bad {
+  .verdict-bad {
     background: var(--color-danger-bg);
     color: var(--color-danger);
   }
-  .verdict-warn,
-  .trend-warn {
+  .verdict-warn {
     background: var(--color-warning-bg);
     color: var(--color-warning);
   }
-  .verdict-muted,
-  .trend-muted {
+  .verdict-muted {
     background: var(--color-surface-alt);
     color: var(--color-text-muted);
   }
-  .trend-neutral {
-    background: var(--color-primary-bg);
-    color: var(--color-primary);
+  .band-green {
+    background: var(--color-success-bg);
   }
-  .error-card {
-    padding: var(--space-4);
-    border: 1px solid var(--color-danger);
-    border-radius: var(--radius-md);
-    display: flex;
+  .band-yellow {
+    background: var(--color-warning-bg);
+  }
+  .band-red {
+    background: var(--color-danger-bg);
+  }
+  .th-sort {
+    display: inline-flex;
     align-items: center;
-    gap: var(--space-3);
+    gap: var(--space-1);
+    border: none;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
   }
-  .error-message {
-    margin: 0;
-    color: var(--color-danger);
-  }
-  .empty-action {
-    margin-top: var(--space-3);
-    text-align: center;
-  }
-  .link-btn {
+  .arrow {
     color: var(--color-primary);
-    font-size: var(--font-size-sm);
   }
-  @media (max-width: 900px) {
-    .summary {
-      grid-template-columns: 1fr 1fr;
-    }
+  .filter-row input,
+  .filter-row select {
+    width: 100%;
+    min-width: 70px;
+    font-size: var(--font-size-xs);
+  }
+  .range {
+    display: flex;
+    gap: var(--space-1);
   }
 </style>

@@ -242,6 +242,35 @@ asset analysis is derived on request; nothing is stored. `fetched_at` changes
 only on success. Deleting a market asset deletes its row. Added by migration
 `036_market_fundamentals`.
 
+### screener_symbols
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `universe` | TEXT | NOT NULL, part of the primary key |
+| `symbol` | TEXT | NOT NULL, part of the primary key |
+| `fetched_at` | TEXT | UTC instant of the last successful fetch |
+| `analysis` | TEXT | Compact `StockAnalysis` JSON; null until the first sync |
+
+Global cache for imported screener universes. One row per `(universe, symbol)`.
+The analysis is the same shape as the watchlist detail, stored at sync time.
+Added by migration `037_screener_universe`.
+
+### screener_sync
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| `universe` | TEXT | PRIMARY KEY |
+| `status` | TEXT | `idle`, `running`, `done` or `error` |
+| `total` | INTEGER | Number of symbols in the universe |
+| `done` | INTEGER | Fetched in the current run |
+| `failed` | INTEGER | Failed in the current run |
+| `started_at` | TEXT | UTC instant |
+| `finished_at` | TEXT | UTC instant |
+| `message` | TEXT | Last error, or the fresh-row count |
+
+Progress and state for the background sync. Added by migration
+`037_screener_universe`.
+
 ### entities
 
 | Column | Type | Constraints |

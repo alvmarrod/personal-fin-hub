@@ -1,8 +1,8 @@
-"""Fetch and cache the fundamentals payload for the market screener.
+"""Fetch and cache the fundamentals payload for the asset analysis.
 
 The external Market API returns every block the analysis needs in one request
 per ticker. This service paces the calls, skips fresh cache rows, and stores the
-raw payload. It never computes the analysis; ``screener_svc`` does that on read.
+raw payload. It never computes the analysis; ``analysis_svc`` does that on read.
 """
 
 import json

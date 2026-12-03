@@ -1,58 +1,46 @@
-import json
 import sqlite3
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from db.connection import ProfileScopedConnection
-from services import screener_svc
+from services import analysis_svc, screener_svc
+from services.api_client import MarketAPIError
 
 SCHEMA_PATH = Path(__file__).parent.parent / "db" / "schema.sql"
-
 YEARS = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
-
-
-def _info() -> dict:
-    return {
-        "trailingEps": 5,
-        "earningsGrowth": 0.10,
-        "returnOnEquity": 0.20,
-        "debtToEquity": 30,
-        "profitMargins": 0.12,
-        "freeCashflow": 5_000_000_000,
-        "revenueGrowth": 0.08,
-        "forwardPE": 18,
-        "trailingPE": 24,
-        "priceToBook": 4.8,
-        "marketCap": 30_000_000_000,
-        "targetMeanPrice": 135,
-        "fiftyTwoWeekLow": 100,
-        "fiftyTwoWeekHigh": 130,
-        "beta": 1.1,
-        "recommendationKey": "buy",
-        "currentPrice": 120,
-        "longName": "Test Inc.",
-        "sector": "Technology",
-        "industry": "Software",
-    }
-
-
-def _financials(years=YEARS, revenue=None, net_income=None) -> dict:
-    revenue = revenue or [100, 112, 126, 139, 154]
-    net_income = net_income or [12, 14, 15, 18, 21]
-    return {
-        "Total Revenue": dict(zip(years, revenue, strict=False)),
-        "Net Income": dict(zip(years, net_income, strict=False)),
-        "Operating Income": {years[-1]: 40},
-        "Tax Provision": {years[-1]: 10},
-        "Pretax Income": {years[-1]: 40},
-    }
 
 
 def _payload() -> dict:
     return {
-        "info": _info(),
-        "financials": _financials(),
+        "info": {
+            "trailingEps": 5,
+            "trailingPE": 24,
+            "earningsGrowth": 0.10,
+            "revenueGrowth": 0.08,
+            "returnOnEquity": 0.20,
+            "debtToEquity": 30,
+            "profitMargins": 0.12,
+            "operatingMargins": 0.18,
+            "pegRatio": 2.4,
+            "overallRisk": 4,
+            "freeCashflow": 18,
+            "currentPrice": 120,
+            "currency": "USD",
+            "longName": "Test Inc.",
+            "shortName": "Test",
+            "sector": "Technology",
+            "recommendationKey": "buy",
+            "targetMeanPrice": 135,
+            "beta": 1.1,
+        },
+        "financials": {
+            "Total Revenue": dict(zip(YEARS, [100, 112, 126, 139, 154], strict=False)),
+            "Net Income": dict(zip(YEARS, [12, 14, 15, 18, 21], strict=False)),
+            "Operating Income": {YEARS[-1]: 40},
+            "Tax Provision": {YEARS[-1]: 10},
+            "Pretax Income": {YEARS[-1]: 40},
+        },
         "balance_sheet": {
             "Total Stockholder Equity": dict(zip(YEARS, [66.67, 73.68, 81.08, 90, 100], strict=False)),
             "Total Debt": {YEARS[-1]: 30},
@@ -61,282 +49,295 @@ def _payload() -> dict:
         },
         "cashflow": {"Free Cash Flow": dict(zip(YEARS, [9, 11, 12, 15, 18], strict=False))},
         "dividends": {YEARS[-1]: 1.2},
+        "history": {
+            "2025-12-02 00:00:00+00:00": {"Close": 100},
+            "2026-12-02 00:00:00+00:00": {"Close": 120},
+        },
     }
 
 
-def in_memory_db() -> ProfileScopedConnection:
-    conn: ProfileScopedConnection = sqlite3.connect(
-        ":memory:", factory=ProfileScopedConnection, check_same_thread=False
-    )
+class _KeepOpenConnection(ProfileScopedConnection):
+    """The service closes its connections; the shared test DB must stay open."""
+
+    def close(self) -> None:
+        pass
+
+    def real_close(self) -> None:
+        super().close()
+
+
+def _db() -> _KeepOpenConnection:
+    conn: _KeepOpenConnection = sqlite3.connect(":memory:", factory=_KeepOpenConnection, check_same_thread=False)
     conn.profile_id = 1
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA_PATH.read_text())
-    conn.execute("INSERT INTO profiles (id, name) VALUES (1, 'Default')")
-    conn.execute(
-        "INSERT INTO market_assets (market_code, asset_type, currency_code, name) VALUES ('AAPL', 'STOCK', 'USD', 'Apple Inc.')"
-    )
-    conn.execute(
-        "INSERT INTO market_assets (market_code, asset_type, currency_code, name) VALUES ('VOO', 'ETF', 'USD', 'Vanguard S&P 500')"
-    )
-    conn.execute(
-        "INSERT INTO prices (market_code, timestamp, price, provider) VALUES ('AAPL', '2026-12-01', 120, 'market-api')"
-    )
-    conn.execute(
-        "INSERT INTO prices (market_code, timestamp, price, provider) VALUES ('VOO', '2026-12-01', 400, 'market-api')"
-    )
-    conn.execute(
-        "INSERT INTO market_fundamentals (market_code, fetched_at, provider, payload) VALUES (?, ?, ?, ?)",
-        ("AAPL", "2026-12-01T12:00:00+00:00", "market-api", json.dumps(_payload())),
-    )
-    conn.commit()
     return conn
 
 
-class TestScreenerAnalysis(unittest.TestCase):
-    def test_fair_value_checklist_and_trends(self):
-        analysis = screener_svc._analyse(_payload(), 120.0)
+class _Client:
+    base_url = "http://fake"
 
-        self.assertAlmostEqual(analysis["fair_value"], 192.66, places=2)
-        self.assertAlmostEqual(analysis["margin_of_safety_pct"], 37.72, places=2)
-        self.assertEqual(analysis["checklist_score"], 8)
-        self.assertEqual(analysis["checklist_max"], 8)
-        self.assertEqual(analysis["checklist_verdict"], "strong")
-        self.assertEqual(analysis["trends"].overall, "growing")
-        self.assertEqual(analysis["fair_value_growth_source"], "5y_net_income_cagr")
-        self.assertEqual(analysis["fair_value_eps_source"], "trailing_eps")
-        self.assertEqual(analysis["fair_value_warnings"], [])
+    def __init__(self, payload: dict):
+        self.payload = payload
 
-        fundamentals = analysis["fundamentals"]
-        self.assertAlmostEqual(fundamentals.roe_pct, 21.0, places=2)
-        self.assertAlmostEqual(fundamentals.roic_pct, 15.0, places=2)
-        self.assertAlmostEqual(fundamentals.debt_to_equity_pct, 30.0, places=2)
-        self.assertAlmostEqual(fundamentals.dividend_yield_pct, 1.0, places=2)
-        self.assertAlmostEqual(fundamentals.target_upside_pct, 12.5, places=2)
+    def get_all(self, symbol: str) -> dict:
+        return self.payload
 
-        criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
-        self.assertTrue(criteria["roe"].passed)
-        self.assertTrue(criteria["roic"].passed)
-        self.assertTrue(criteria["margin_of_safety"].passed)
 
-        revenue = analysis["trends"].metrics["revenue"]
-        self.assertAlmostEqual(revenue.change_pct, 11.4, places=1)
-        self.assertEqual(revenue.verdict, "growing")
-        roe = analysis["trends"].metrics["roe"]
-        self.assertAlmostEqual(roe.change_pp, 3.0, places=1)
-        self.assertEqual(roe.verdict, "improving")
+class _Breaker:
+    def can_proceed(self) -> bool:
+        return True
 
-    def test_fair_value_unavailable_without_positive_eps_or_growth(self):
-        payload = _payload()
-        payload["info"]["trailingEps"] = 0
-        payload["info"]["trailingPE"] = None
-        analysis = screener_svc._analyse(payload, 120.0)
 
-        self.assertIsNone(analysis["fair_value"])
-        self.assertIsNone(analysis["margin_of_safety_pct"])
-        criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
-        self.assertFalse(criteria["margin_of_safety"].available)
+class TestParseSymbols(unittest.TestCase):
+    def test_accepts_valid_tickers_and_ignores_noise(self):
+        raw = "aapl, msft\nBRK-B; 8001.T\n^GSPC\n# not a ticker!\n$$$"
 
-    def test_fair_value_explains_non_positive_growth(self):
-        years = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
-        payload = _payload()
-        payload["financials"] = _financials(
-            years=years,
-            revenue=[240, 230, 220, 210, 200],
-            net_income=[100, 95, 90, 85, 80],
+        self.assertEqual(
+            screener_svc.parse_symbols(raw),
+            ["AAPL", "MSFT", "BRK-B", "8001.T", "^GSPC"],
         )
-        payload["info"]["earningsGrowth"] = None
 
-        analysis = screener_svc._analyse(payload, 120.0)
+    def test_deduplicates(self):
+        self.assertEqual(screener_svc.parse_symbols("AAPL aapl AAPL"), ["AAPL"])
 
-        self.assertIsNone(analysis["fair_value"])
-        self.assertIsNone(analysis["margin_of_safety_pct"])
-        self.assertIn("growth_non_positive", analysis["fair_value_warnings"])
-        self.assertNotIn("growth_unavailable", analysis["fair_value_warnings"])
-        self.assertEqual(analysis["fair_value_growth_source"], "5y_net_income_cagr")
-        self.assertAlmostEqual(analysis["fair_value_growth_raw"], -0.0543, places=3)
-        criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
-        self.assertFalse(criteria["margin_of_safety"].available)
-
-    def test_fair_value_reports_unavailable_when_growth_has_no_data(self):
-        payload = _payload()
-        payload["financials"] = _financials(
-            years=["2025-09-30"],
-            revenue=[100],
-            net_income=[12],
-        )
-        payload["info"]["earningsGrowth"] = None
-
-        analysis = screener_svc._analyse(payload, 120.0)
-
-        self.assertIsNone(analysis["fair_value"])
-        self.assertIn("growth_unavailable", analysis["fair_value_warnings"])
-        self.assertNotIn("growth_non_positive", analysis["fair_value_warnings"])
-        self.assertIsNone(analysis["fair_value_growth_raw"])
-        self.assertIsNone(analysis["fair_value_growth_source"])
-
-    def test_fair_value_has_no_growth_cap(self):
-        years = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
-        payload = _payload()
-        payload["financials"] = _financials(
-            years=years,
-            revenue=[100, 120, 150, 190, 240],
-            net_income=[10, 20, 40, 80, 160],
-        )
-        payload["balance_sheet"]["Total Stockholder Equity"] = dict.fromkeys(years, 100)
-        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 10, 20, 40, 80], strict=False))
-
-        analysis = screener_svc._analyse(payload, 120.0)
-
-        self.assertAlmostEqual(analysis["fair_value"], 1042.5, places=2)
-        self.assertIn("fair_value_outlier", analysis["fair_value_warnings"])
-        self.assertNotIn("growth_capped", analysis["fair_value_warnings"])
-        criteria = {criterion.key: criterion for criterion in analysis["criteria"]}
-        self.assertFalse(criteria["margin_of_safety"].available)
-
-    def test_growth_percentage_is_normalized(self):
-        years = ["2024-09-30", "2025-09-30"]
-        payload = _payload()
-        payload["financials"] = _financials(
-            years=years,
-            revenue=[100, 110],
-            net_income=[10, 11],
-        )
-        payload["balance_sheet"]["Total Stockholder Equity"] = {
-            years[-1]: 100,
-        }
-        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 6], strict=False))
-        payload["info"]["earningsGrowth"] = 15
-
-        analysis = screener_svc._analyse(payload, 120.0)
-
-        self.assertAlmostEqual(analysis["fair_value"], 192.5, places=2)
-        self.assertIn("growth_normalized", analysis["fair_value_warnings"])
-        self.assertNotIn("growth_capped", analysis["fair_value_warnings"])
-        self.assertEqual(analysis["fair_value_growth_source"], "earnings_growth")
-
-    def test_eps_pe_mismatch_uses_the_pe_implied_eps(self):
-        payload = _payload()
-        payload["info"]["trailingEps"] = 40
-        payload["info"]["trailingPE"] = 25
-
-        analysis = screener_svc._analyse(payload, 120.0)
-
-        self.assertAlmostEqual(analysis["fair_value_eps"], 4.8, places=2)
-        self.assertEqual(analysis["fair_value_eps_source"], "pe_implied")
-        self.assertIn("eps_pe_mismatch", analysis["fair_value_warnings"])
-
-    def test_declining_business_trend(self):
-        years = ["2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
-        payload = _payload()
-        payload["financials"] = _financials(
-            years=years,
-            revenue=[100, 90, 80, 70],
-            net_income=[10, 8, 6, 4],
-        )
-        payload["financials"]["Operating Income"] = {years[-1]: 10}
-        payload["financials"]["Tax Provision"] = {years[-1]: 2}
-        payload["financials"]["Pretax Income"] = {years[-1]: 10}
-        payload["balance_sheet"]["Total Stockholder Equity"] = dict(zip(years, [50, 60, 80, 100], strict=False))
-        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 4, 3, 2], strict=False))
-        payload["info"]["earningsGrowth"] = 0.05
-        payload["info"]["revenueGrowth"] = -0.10
-
-        analysis = screener_svc._analyse(payload, 60.0)
-        metrics = analysis["trends"].metrics
-
-        self.assertEqual(metrics["revenue"].verdict, "declining")
-        self.assertEqual(metrics["net_income"].verdict, "declining")
-        self.assertEqual(metrics["free_cashflow"].verdict, "declining")
-        self.assertEqual(metrics["net_margin"].verdict, "deteriorating")
-        self.assertEqual(analysis["trends"].overall, "deteriorating")
-
-    def test_volatile_trend(self):
-        years = ["2021-09-30", "2022-09-30", "2023-09-30", "2024-09-30", "2025-09-30"]
-        payload = _payload()
-        payload["financials"] = _financials(
-            years=years,
-            revenue=[100, 120, 95, 130, 90],
-            net_income=[10, 12, 9, 13, 8],
-        )
-        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 7, 4, 8, 3], strict=False))
-
-        analysis = screener_svc._analyse(payload, 100.0)
-
-        self.assertEqual(analysis["trends"].metrics["revenue"].verdict, "volatile")
-        self.assertEqual(analysis["trends"].overall, "mixed")
-
-    def test_insufficient_trend(self):
-        years = ["2024-09-30", "2025-09-30"]
-        payload = _payload()
-        payload["financials"] = _financials(years=years, revenue=[100, 110], net_income=[10, 11])
-        payload["balance_sheet"]["Total Stockholder Equity"] = {years[-1]: 100}
-        payload["cashflow"]["Free Cash Flow"] = dict(zip(years, [5, 6], strict=False))
-
-        analysis = screener_svc._analyse(payload, 100.0)
-
-        self.assertEqual(analysis["trends"].metrics["revenue"].verdict, "insufficient")
-        self.assertEqual(analysis["trends"].overall, "insufficient")
+    def test_rejects_empty_and_invalid(self):
+        self.assertEqual(screener_svc.parse_symbols("!!!\n!!! ="), [])
 
 
 class TestScreenerReads(unittest.TestCase):
     def setUp(self):
-        self.db = in_memory_db()
-        self.db_patcher = patch("services.screener_svc.get_db", return_value=self.db)
-        self.db_patcher.start()
-        self.addCleanup(self.db_patcher.stop)
-        self.held_patcher = patch("services.screener_svc._held_codes", return_value={"AAPL"})
-        self.held_patcher.start()
-        self.addCleanup(self.held_patcher.stop)
+        self.db = _db()
+        self.patcher = patch("services.screener_svc.get_db", return_value=self.db)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
 
     def tearDown(self):
-        self.db.close()
+        self.db.real_close()
 
-    def test_list_screener(self):
-        result = screener_svc.list_screener()
+    def _store(self, symbol="AAPL", growth=20.0):
+        analysis = analysis_svc.analyse_symbol(
+            symbol,
+            _payload(),
+            price_growth_1y_pct=growth,
+            fetched_at="2026-12-01T12:00:00+00:00",
+        )
+        self.db.execute(
+            "INSERT INTO screener_symbols (universe, symbol, fetched_at, analysis) VALUES (?, ?, ?, ?)",
+            ("S&P 500", symbol, "2026-12-01T12:00:00+00:00", analysis.model_dump_json()),
+        )
+        self.db.execute(
+            "INSERT INTO screener_sync (universe, status, total, done, failed) VALUES (?, 'done', 1, 1, 0)",
+            ("S&P 500",),
+        )
+        self.db.commit()
+        return analysis
 
-        self.assertEqual(result.counts.total, 1)
-        self.assertEqual(result.counts.stocks, 1)
-        self.assertEqual(result.counts.analysed, 1)
-        self.assertIsNotNone(result.as_of)
+    def test_import_adds_symbols_and_creates_the_sync_row(self):
+        result = screener_svc.import_symbols("S&P 500", "AAPL, MSFT")
 
-        items = {item.market_code: item for item in result.items}
-        self.assertNotIn("VOO", items)
-        self.assertTrue(items["AAPL"].held)
-        self.assertTrue(items["AAPL"].has_fundamentals)
-        assert items["AAPL"].price is not None
-        assert items["AAPL"].fair_value is not None
-        self.assertAlmostEqual(items["AAPL"].price, 120.0)
-        self.assertAlmostEqual(items["AAPL"].fair_value, 192.66, places=2)
-        self.assertEqual(items["AAPL"].checklist_score, 8)
-        self.assertEqual(items["AAPL"].checklist_verdict, "strong")
-        self.assertFalse(items["AAPL"].fair_value_flagged)
-        self.assertEqual(items["AAPL"].trend, "growing")
+        self.assertEqual(result.universe, "S&P 500")
+        self.assertEqual(result.added, 2)
+        self.assertEqual(result.total, 2)
+        self.assertEqual(
+            [info.universe for info in screener_svc.list_universes()],
+            ["S&P 500"],
+        )
 
-    def test_detail(self):
-        detail = screener_svc.get_analysis("AAPL")
+    def test_import_replace_removes_the_previous_list(self):
+        screener_svc.import_symbols("S&P 500", "AAPL, MSFT")
+        result = screener_svc.import_symbols("S&P 500", "NVDA", replace=True)
 
-        self.assertEqual(detail.long_name, "Test Inc.")
+        self.assertEqual(result.added, 1)
+        self.assertEqual(result.removed, 2)
+        self.assertEqual(result.total, 1)
+        self.assertEqual([row.market_code for row in screener_svc.get_rows("S&P 500").rows], ["NVDA"])
+
+    def test_rows_are_flat_and_carry_the_analysis(self):
+        self._store()
+
+        response = screener_svc.get_rows("S&P 500")
+
+        self.assertEqual(response.total, 1)
+        self.assertEqual(response.synced, 1)
+        row = response.rows[0]
+        self.assertEqual(row.market_code, "AAPL")
+        self.assertEqual(row.sector, "Technology")
+        assert row.pe is not None
+        assert row.operating_margin_pct is not None
+        assert row.peg is not None
+        assert row.price_growth_1y_pct is not None
+        self.assertAlmostEqual(row.pe, 24.0)
+        self.assertAlmostEqual(row.operating_margin_pct, 18.0)
+        self.assertAlmostEqual(row.peg, 2.4)
+        self.assertEqual(row.overall_risk, 4)
+        self.assertAlmostEqual(row.price_growth_1y_pct, 20.0)
+        self.assertEqual(row.recommendation, "buy")
+
+    def test_detail_returns_the_stored_analysis(self):
+        self._store()
+
+        detail = screener_svc.get_detail("S&P 500", "AAPL")
+
+        self.assertEqual(detail.market_code, "AAPL")
         self.assertEqual(detail.sector, "Technology")
-        assert detail.fair_value_eps is not None
-        assert detail.fair_value_growth_pct is not None
-        assert detail.trends is not None
-        self.assertAlmostEqual(detail.fair_value_eps, 5.0)
-        self.assertAlmostEqual(detail.fair_value_growth_pct, 15.016, places=2)
-        self.assertEqual(detail.fair_value_eps_source, "trailing_eps")
-        self.assertEqual(detail.fair_value_growth_source, "5y_net_income_cagr")
-        self.assertEqual(detail.fair_value_warnings, [])
         self.assertIsNotNone(detail.fundamentals)
-        self.assertEqual(detail.trends.years, YEARS)
-        self.assertEqual(detail.trends.overall, "growing")
-        self.assertEqual(len(detail.criteria), 8)
+        assert detail.price_growth_1y_pct is not None
+        self.assertAlmostEqual(detail.price_growth_1y_pct, 20.0)
 
-    def test_detail_for_asset_without_fundamentals(self):
-        detail = screener_svc.get_analysis("VOO")
-
-        self.assertFalse(detail.has_fundamentals)
-        self.assertEqual(detail.criteria, [])
-        self.assertIsNone(detail.trends)
-
-    def test_unknown_market_asset(self):
+    def test_detail_raises_when_symbol_is_missing(self):
+        self._store()
         with self.assertRaises(screener_svc.ScreenerNotFound):
-            screener_svc.get_analysis("NOPE")
+            screener_svc.get_detail("S&P 500", "NOPE")
+
+    def test_delete_universe_removes_rows_and_status(self):
+        self._store()
+        screener_svc.delete_universe("S&P 500")
+
+        self.assertEqual(screener_svc.list_universes(), [])
+        with self.assertRaises(screener_svc.ScreenerNotFound):
+            screener_svc.status("S&P 500")
+
+
+class TestScreenerSync(unittest.TestCase):
+    def setUp(self):
+        self.db = _db()
+        self.patcher = patch("services.screener_svc.get_db", return_value=self.db)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+        screener_svc.import_symbols("S&P 500", "AAPL, MSFT")
+
+    def tearDown(self):
+        self.db.real_close()
+
+    def test_sync_stores_both_symbols(self):
+        with (
+            patch("services.screener_svc.get_market_client", return_value=_Client(_payload())),
+            patch("services.screener_svc.get_breaker", return_value=_Breaker()),
+        ):
+            result = screener_svc.sync_universe("S&P 500", pace=0)
+
+        self.assertEqual(result.status, "done")
+        self.assertEqual(result.done, 2)
+        self.assertEqual(result.failed, 0)
+        response = screener_svc.get_rows("S&P 500")
+        self.assertEqual(response.synced, 2)
+        self.assertTrue(all(row.fetched_at for row in response.rows))
+        assert response.rows[0].price_growth_1y_pct is not None
+        self.assertAlmostEqual(response.rows[0].price_growth_1y_pct, 20.0)
+
+    def test_sync_keeps_going_after_one_symbol_fails(self):
+        class _FailingClient(_Client):
+            def get_all(self, symbol: str) -> dict:
+                if symbol == "MSFT":
+                    raise MarketAPIError("boom")
+                return self.payload
+
+        with (
+            patch("services.screener_svc.get_market_client", return_value=_FailingClient(_payload())),
+            patch("services.screener_svc.get_breaker", return_value=_Breaker()),
+        ):
+            result = screener_svc.sync_universe("S&P 500", pace=0)
+
+        self.assertEqual(result.status, "error")
+        self.assertEqual(result.done, 1)
+        self.assertEqual(result.failed, 1)
+        self.assertIn("boom", result.message)
+        rows = {row.market_code: row for row in screener_svc.get_rows("S&P 500").rows}
+        self.assertIsNotNone(rows["AAPL"].fetched_at)
+        self.assertIsNone(rows["MSFT"].fetched_at)
+
+    def test_sync_skips_fresh_rows(self):
+        with (
+            patch("services.screener_svc.get_market_client", return_value=_Client(_payload())),
+            patch("services.screener_svc.get_breaker", return_value=_Breaker()),
+        ):
+            screener_svc.sync_universe("S&P 500", pace=0)
+            result = screener_svc.sync_universe("S&P 500", pace=0)
+
+        self.assertEqual(result.status, "done")
+        self.assertEqual(result.done, 0)
+        self.assertIn("fresh", result.message)
+
+    def test_breaker_open_stops_the_run(self):
+        class _OpenBreaker:
+            def can_proceed(self) -> bool:
+                return False
+
+        with (
+            patch("services.screener_svc.get_market_client", return_value=_Client(_payload())),
+            patch("services.screener_svc.get_breaker", return_value=_OpenBreaker()),
+        ):
+            result = screener_svc.sync_universe("S&P 500", pace=0)
+
+        self.assertEqual(result.status, "error")
+        self.assertIn("unavailable", result.message)
+
+    def test_price_growth_uses_the_closest_one_year_point(self):
+        history = {
+            "2025-12-02 00:00:00+00:00": {"Close": 100},
+            "2026-06-01 00:00:00+00:00": {"Close": 130},
+            "2026-12-02 00:00:00+00:00": {"Close": 120},
+        }
+
+        growth = analysis_svc.price_growth_1y(history)
+        assert growth is not None
+        self.assertAlmostEqual(growth, 20.0)
+
+    def test_price_growth_ignores_invalid_points(self):
+        history = {
+            "2025-12-02 00:00:00+00:00": {"Close": None},
+            "2026-12-02 00:00:00+00:00": {"Close": 120},
+        }
+
+        self.assertIsNone(analysis_svc.price_growth_1y(history))
+
+
+class TestScreenerRoutes(unittest.TestCase):
+    def setUp(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        from routes.screener import router
+
+        self.db = _db()
+        self.patcher = patch("services.screener_svc.get_db", return_value=self.db)
+        self.patcher.start()
+        self.addCleanup(self.patcher.stop)
+        app = FastAPI()
+        app.include_router(router, prefix="/api/v1")
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.db.real_close()
+
+    def test_import_and_read(self):
+        resp = self.client.post(
+            "/api/v1/screener/universes/S%26P%20500/symbols",
+            json={"symbols": "AAPL, MSFT"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["added"], 2)
+
+        resp = self.client.get("/api/v1/screener/universes")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()[0]["universe"], "S&P 500")
+
+    def test_missing_universe_is_404(self):
+        resp = self.client.get("/api/v1/screener/universes/NOPE")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_empty_import_is_400(self):
+        resp = self.client.post(
+            "/api/v1/screener/universes/Test/symbols",
+            json={"symbols": "!!!"},
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_sync_unknown_universe_is_404(self):
+        resp = self.client.post("/api/v1/screener/universes/NOPE/sync")
+        self.assertEqual(resp.status_code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
