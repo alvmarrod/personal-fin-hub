@@ -268,6 +268,20 @@ describe('Screener page', () => {
     await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith('S&P 500'));
   });
 
+  it('uses category labels when sorting by trend', async () => {
+    const { container } = render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Sort' }));
+    await fireEvent.change(screen.getByLabelText('Field'), { target: { value: 'trend' } });
+
+    const order = screen.getByLabelText('Order');
+    expect([...order.options].map((option) => option.textContent)).toEqual(['Best first', 'Worst first']);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Add layer' }));
+    expect(container.querySelector('.sort-dir')?.textContent).toContain('Best first');
+  });
+
   it('explains an existing ticker instead of adding it twice', async () => {
     screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 0, removed: 0, total: 3 });
     render(Page);

@@ -1,6 +1,6 @@
 # Plan — Screener
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: implemented (BE 0.41.0 / FE 0.48.2).
 **Source**: `backend/services/screener_svc.py`, `backend/routes/screener.py`,
 `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`.
@@ -148,7 +148,10 @@ A row with a missing value is excluded when a numeric filter is active.
 
 - **band**: green → yellow → red, or the reverse;
 - **value**: numeric ascending/descending;
-- **category**: best first or worst first (recommendation, trend).
+- **category**: best first or worst first (recommendation, trend). Category
+  fields show only these two directions. Recommendation order is Strong Buy >
+  Buy > Hold > None > Sell > Strong Sell; missing, empty and `none` count as
+  None.
 
 Layers apply in order, with a stable ticker tie-break. Nulls always sort last.
 This reproduces the spreadsheet workflow: *prioritize green ROE, then sort by

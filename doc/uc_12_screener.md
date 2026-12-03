@@ -1,6 +1,6 @@
 # Tier 12 — Screener
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
 
 Broad, exploratory screening of a user-imported ticker universe. The watchlist
 deep dive is in [uc_11_asset_analysis.md](uc_11_asset_analysis.md); the design
@@ -11,7 +11,7 @@ record is [plans/screener.md](plans/screener.md).
 
 ## UC-67: Import a universe
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
 
 **Trigger**: The user opens `/screener` and clicks *Import tickers*.
 
@@ -47,7 +47,7 @@ From the universe block header, the user enters one ticker and clicks *Add*.
 
 ## UC-68: Sync a universe
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
 
 **Trigger**: The user clicks *Refresh data*, or the weekly scheduler job runs.
 
@@ -75,7 +75,7 @@ From the universe block header, the user enters one ticker and clicks *Add*.
 
 ## UC-69: Filter and rank the rows
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
 
 **Trigger**: The user types in the search box, opens *Filters*, or adds a sort
 layer.
@@ -96,7 +96,9 @@ layer.
 
 - A numeric filter excludes rows with a missing value.
 - A criterion filter excludes rows where the criterion is unknown.
-- Nulls sort last in every direction.
+- Recommendation sorts Strong Buy > Buy > Hold > None > Sell > Strong Sell;
+  missing, empty and `none` values count as None.
+- Nulls sort last in every direction, except the recommendation None rank.
 - Filters, sort layers and visible columns are saved per universe in the
   browser.
 - Color bands are universe-relative; a refresh can move the cut points.
@@ -109,7 +111,7 @@ layer.
 
 ## UC-70: Inspect one symbol
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
 
 **Trigger**: The user clicks a table row or its chevron.
 

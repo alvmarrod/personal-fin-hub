@@ -54,7 +54,8 @@ const FIELDS_BY_KEY = Object.fromEntries(SCREENER_FIELDS.map((field) => [field.k
 export const SCREENER_STATE_VERSION = 2;
 export const SCREENER_STATE_V2_COLUMNS = ['quality', 'trends'];
 
-const RECOMMENDATION_ORDER = ['strong_sell', 'sell', 'hold', 'buy', 'strong_buy'];
+const RECOMMENDATION_ORDER = ['strong_sell', 'sell', 'none', 'hold', 'buy', 'strong_buy'];
+const RECOMMENDATION_ALIASES = { outperform: 'buy', underperform: 'sell' };
 const TREND_ORDER = ['declining', 'deteriorating', 'volatile', 'mixed', 'stable', 'growing', 'improving'];
 
 function numericValues(rows, key) {
@@ -160,12 +161,19 @@ export function bandFor(field, value, cuts = []) {
   return 'yellow';
 }
 
+function normalizeRecommendation(value) {
+  if (value == null) return 'none';
+  const text = String(value).trim().toLowerCase();
+  if (!text || text === 'none') return 'none';
+  return RECOMMENDATION_ALIASES[text] ?? text;
+}
+
 function categoryRank(field, value) {
-  if (value == null) return null;
   if (field.key === 'recommendation') {
-    const index = RECOMMENDATION_ORDER.indexOf(value);
-    return index === -1 ? null : index;
+    const index = RECOMMENDATION_ORDER.indexOf(normalizeRecommendation(value));
+    return index === -1 ? RECOMMENDATION_ORDER.indexOf('none') : index;
   }
+  if (value == null) return null;
   if (field.key === 'trend') {
     const index = TREND_ORDER.indexOf(value);
     return index === -1 ? null : index;
@@ -176,9 +184,12 @@ function categoryRank(field, value) {
 function compareValues(a, b, layer, field, bands) {
   const left = a[layer.field];
   const right = b[layer.field];
-  if (left == null && right == null) return 0;
-  if (left == null) return 1;
-  if (right == null) return -1;
+  const rankNulls = layer.mode === 'category' && field.key === 'recommendation';
+  if (!rankNulls) {
+    if (left == null && right == null) return 0;
+    if (left == null) return 1;
+    if (right == null) return -1;
+  }
 
   if (layer.mode === 'band') {
     const order = { green: 0, yellow: 1, red: 2 };
@@ -204,6 +215,38 @@ function compareValues(a, b, layer, field, bands) {
   if (typeof left === 'number' && typeof right === 'number') diff = left - right;
   else diff = String(left).localeCompare(String(right));
   return layer.dir === 'desc' ? -diff : diff;
+}
+
+export function sortLabelKey(layer) {
+  if (layer.mode === 'band') {
+    return layer.dir === 'asc' ? 'screener.sort.bandGreen' : 'screener.sort.bandRed';
+  }
+  if (layer.mode === 'category') {
+    return layer.dir === 'desc' ? 'screener.sort.categoryAsc' : 'screener.sort.categoryDesc';
+  }
+  return layer.dir === 'asc' ? 'screener.sort.valueAsc' : 'screener.sort.valueDesc';
+}
+
+export function buildSortLayer(field, sortMode) {
+  if (!field) return null;
+  if (field.band === 'category') {
+    return {
+      field: field.key,
+      mode: 'category',
+      dir: sortMode === 'category-worst' ? 'asc' : 'desc',
+    };
+  }
+  let mode = 'value';
+  let dir = 'desc';
+  if (sortMode === 'value-asc') dir = 'asc';
+  else if (sortMode === 'band-green') {
+    mode = 'band';
+    dir = 'asc';
+  } else if (sortMode === 'band-red') {
+    mode = 'band';
+    dir = 'desc';
+  }
+  return { field: field.key, mode, dir };
 }
 
 export function sortRows(rows, layers, fields = FIELDS_BY_KEY, bands = {}) {
@@ -246,6 +289,11 @@ export function applyFilters(rows, filters) {
   }
   for (const [key, value] of Object.entries(filters.categories ?? {})) {
     if (!value) continue;
+    if (key === 'recommendation') {
+      const normalized = normalizeRecommendation(value);
+      result = result.filter((row) => normalizeRecommendation(row.recommendation) === normalized);
+      continue;
+    }
     result = result.filter((row) => String(row[key] ?? '') === value);
   }
   const quality = filters.quality ?? {};

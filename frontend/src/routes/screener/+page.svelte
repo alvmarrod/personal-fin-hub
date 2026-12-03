@@ -10,7 +10,9 @@
     SCREENER_STATE_VERSION,
     applyFilters,
     bandFor,
+    buildSortLayer,
     computeBands,
+    sortLabelKey,
     sortRows,
   } from '$lib/utils/screening.js';
   import PageHeader from '$lib/components/PageHeader.svelte';
@@ -21,7 +23,7 @@
   import { CRITERION_KEYS, TREND_METRICS } from '$lib/utils/analysisKeys.js';
 
   const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$/;
-  const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell'];
+  const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'none', 'sell', 'strong_sell'];
   const TREND_OPTIONS = ['growing', 'improving', 'stable', 'mixed', 'volatile', 'declining', 'deteriorating', 'insufficient'];
   const REC_KEYS = {
     strong_buy: 'screener.rec.strongBuy',
@@ -29,6 +31,7 @@
     hold: 'screener.rec.hold',
     sell: 'screener.rec.sell',
     strong_sell: 'screener.rec.strongSell',
+    none: 'screener.rec.none',
     outperform: 'screener.rec.buy',
     underperform: 'screener.rec.sell',
   };
@@ -431,13 +434,8 @@
     const isCategory = fieldMap[fieldKey]?.band === 'category';
     const mode = isCategory ? 'category' : 'value';
     const existing = sortLayers.find((layer) => layer.field === fieldKey && layer.mode === mode);
-    const dir = existing
-      ? existing.dir === 'asc'
-        ? 'desc'
-        : 'asc'
-      : isCategory || fieldMap[fieldKey]?.format === 'text'
-        ? 'asc'
-        : 'desc';
+    const defaultDir = fieldMap[fieldKey]?.format === 'text' && !isCategory ? 'asc' : 'desc';
+    const dir = existing ? (existing.dir === 'asc' ? 'desc' : 'asc') : defaultDir;
     sortLayers = [
       { field: fieldKey, mode, dir },
       ...sortLayers.filter((layer) => !(layer.field === fieldKey && layer.mode === mode)),
@@ -450,20 +448,14 @@
     return layer.dir === 'asc' ? '▲' : '▼';
   }
 
+  function setSortField(value) {
+    sortField = value;
+    sortMode = fieldMap[value]?.band === 'category' ? 'category-best' : 'value-desc';
+  }
+
   function addSort() {
-    const field = fieldMap[sortField];
-    if (!field) return;
-    let mode = field.band === 'category' ? 'category' : 'value';
-    let dir = 'desc';
-    if (sortMode === 'value-asc' || sortMode === 'category-asc') dir = 'asc';
-    else if (sortMode === 'band-green') {
-      mode = 'band';
-      dir = 'asc';
-    } else if (sortMode === 'band-red') {
-      mode = 'band';
-      dir = 'desc';
-    }
-    sortLayers = [...sortLayers, { field: sortField, mode, dir }];
+    const layer = buildSortLayer(fieldMap[sortField], sortMode);
+    if (layer) sortLayers = [...sortLayers, layer];
   }
 
   function removeSort(index) {
@@ -479,13 +471,7 @@
   }
 
   function sortLabel(layer) {
-    if (layer.mode === 'band') {
-      return layer.dir === 'asc' ? t('screener.sort.bandGreen') : t('screener.sort.bandRed');
-    }
-    if (layer.mode === 'category') {
-      return layer.dir === 'asc' ? t('screener.sort.categoryAsc') : t('screener.sort.categoryDesc');
-    }
-    return layer.dir === 'asc' ? t('screener.sort.valueAsc') : t('screener.sort.valueDesc');
+    return t(sortLabelKey(layer));
   }
 
   function toggleColumn(key) {
@@ -707,22 +693,30 @@
         {#if !sortLayers.length}<p class="muted">{t('screener.sortHint')}</p>{/if}
       </div>
       <div class="sort-add">
-        <select bind:value={sortField}>
+        <select
+          value={sortField}
+          aria-label={t('screener.sortField')}
+          onchange={(event) => setSortField(event.target.value)}
+        >
           {#each SCREENER_FIELDS.filter((field) => field.band !== 'none') as field (field.key)}
             <option value={field.key}>{t(field.labelKey)}</option>
           {/each}
         </select>
-        <select bind:value={sortMode}>
-          <option value="value-desc">{t('screener.sort.valueDesc')}</option>
-          <option value="value-asc">{t('screener.sort.valueAsc')}</option>
-          {#if fieldMap[sortField]?.band === 'cluster'}
-            <option value="band-green">{t('screener.sort.bandGreen')}</option>
-            <option value="band-red">{t('screener.sort.bandRed')}</option>
-          {:else if fieldMap[sortField]?.band === 'category'}
-            <option value="category-asc">{t('screener.sort.categoryAsc')}</option>
-            <option value="category-desc">{t('screener.sort.categoryDesc')}</option>
-          {/if}
-        </select>
+        {#if fieldMap[sortField]?.band === 'category'}
+          <select bind:value={sortMode} aria-label={t('screener.sortMode')}>
+            <option value="category-best">{t('screener.sort.categoryAsc')}</option>
+            <option value="category-worst">{t('screener.sort.categoryDesc')}</option>
+          </select>
+        {:else}
+          <select bind:value={sortMode} aria-label={t('screener.sortMode')}>
+            <option value="value-desc">{t('screener.sort.valueDesc')}</option>
+            <option value="value-asc">{t('screener.sort.valueAsc')}</option>
+            {#if fieldMap[sortField]?.band === 'cluster'}
+              <option value="band-green">{t('screener.sort.bandGreen')}</option>
+              <option value="band-red">{t('screener.sort.bandRed')}</option>
+            {/if}
+          </select>
+        {/if}
         <Button size="sm" onclick={addSort}>{t('screener.addSort')}</Button>
       </div>
     </section>

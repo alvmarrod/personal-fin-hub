@@ -1,6 +1,6 @@
 # View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.1).
+**Status**: implemented (BE 0.41.0 / FE 0.48.2).
 **Source**: `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`,
 `frontend/src/lib/api/screener.js`.
@@ -90,7 +90,10 @@ An ordered list of layers. Each layer has a field and a mode:
 
 - **value**: low to high or high to low;
 - **band**: green first or red first (clustered fields only);
-- **category**: best first or worst first (recommendation, trend).
+- **category**: best first or worst first (recommendation, trend). Category
+  fields do not offer numeric directions. Recommendation order is **Strong Buy
+  > Buy > Hold > None > Sell > Strong Sell**; missing, empty and literal `none`
+  count as None, and `outperform`/`underperform` map to Buy/Sell.
 
 Layers can be added, moved up/down and removed. The first layer is the primary
 sort; later layers break ties. Ticker is the final tie-break. Nulls always sort
