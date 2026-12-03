@@ -4,7 +4,7 @@ Fundamentals and valuation for the stock watchlist. The universe is every
 `market_assets` row with `asset_type = STOCK`, held or watched. The analysis is read-only; the only
 stored data is the fundamentals cache.
 
-All use cases are implemented (BE 0.39.0 / FE 0.45.0). See `doc/plans/market_screener.md` for the full design
+All use cases are implemented (BE 0.39.0 / FE 0.45.0). See `doc/plans/asset_analysis.md` for the full design
 and `doc/calculations/finance.md` §19 for the formulas.
 
 > **Currency note**: per-share prices, fair values and fundamentals stay in the
@@ -15,9 +15,9 @@ and `doc/calculations/finance.md` §19 for the formulas.
 
 ## UC-64: View asset analysis
 
-**Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
 
-**Trigger**: The user opens `/screener`, or changes the sort.
+**Trigger**: The user opens `/asset-analysis`, or changes the sort.
 
 **Modeling decision**:
 
@@ -42,17 +42,17 @@ ratios, checklist score, trend and verdict).
 **Entities affected**: `market_assets`, `portfolio_assets`, `prices` and
 `market_fundamentals` (read only).
 
-**API**: `GET /market/screener`.
+**API**: `GET /market/analysis`.
 
-**UI pages**: `/screener` under Investments.
+**UI pages**: `/asset-analysis` under Investments.
 
-**See**: `doc/plans/market_screener.md`, `doc/subsystems/views/screener.md`.
+**See**: `doc/plans/asset_analysis.md`, `doc/subsystems/views/asset_analysis.md`.
 
 ---
 
 ## UC-65: Refresh market fundamentals
 
-**Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
 
 **Trigger**: The user clicks *Refresh fundamentals* on the page, or refreshes one
 asset in the detail modal.
@@ -83,15 +83,15 @@ asset in the detail modal.
 - `POST /market/sync-fundamentals?full=false&pace=2&max_age_hours=168`
 - `POST /market/sync-fundamentals?market_code=AAPL`
 
-**UI pages**: `/screener` — page refresh and per-asset refresh.
+**UI pages**: `/asset-analysis` — page refresh and per-asset refresh.
 
-**See**: `doc/plans/market_screener.md`, `doc/datasources/market_api.md`.
+**See**: `doc/plans/asset_analysis.md`, `doc/datasources/market_api.md`.
 
 ---
 
 ## UC-66: Assess a stock
 
-**Status**: ✅ implemented (BE 0.39.2 / FE 0.45.2).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
 
 **Trigger**: The user opens an asset row in the analysis.
 
@@ -136,9 +136,9 @@ criteria array and the trends object.
 **Entities affected**: `market_fundamentals`, `prices` and `market_assets` (read
 only).
 
-**API**: `GET /market/screener/{market_code}`.
+**API**: `GET /market/analysis/{market_code}`.
 
-**UI pages**: `/screener` — detail modal.
+**UI pages**: `/asset-analysis` — detail modal.
 
-**See**: `doc/plans/market_screener.md`, `doc/subsystems/views/screener.md`,
+**See**: `doc/plans/asset_analysis.md`, `doc/subsystems/views/asset_analysis.md`,
 `doc/calculations/finance.md` §19.

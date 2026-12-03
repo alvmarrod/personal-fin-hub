@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Query
 from starlette.concurrency import run_in_threadpool
 
-from models import FundamentalsSyncResult, ScreenerResponse, StockAnalysis
-from services import fundamentals_sync_svc, screener_svc
+from models import AnalysisResponse, FundamentalsSyncResult, StockAnalysis
+from services import analysis_svc, fundamentals_sync_svc
 from services.api_client import (
     MarketAPIError,
     MarketAPINotFound,
@@ -13,18 +13,18 @@ from services.api_client import (
 router = APIRouter(prefix="/market", tags=["market"])
 
 
-@router.get("/screener", response_model=ScreenerResponse)
-async def get_screener():
+@router.get("/analysis", response_model=AnalysisResponse)
+async def get_analysis():
     """Fundamentals, fair value and trends for the market-asset watchlist."""
-    return screener_svc.list_screener()
+    return analysis_svc.list_analysis()
 
 
-@router.get("/screener/{market_code}", response_model=StockAnalysis)
-async def get_screener_detail(market_code: str):
+@router.get("/analysis/{market_code}", response_model=StockAnalysis)
+async def get_analysis_detail(market_code: str):
     """Full analysis for one market asset."""
     try:
-        return screener_svc.get_analysis(market_code)
-    except screener_svc.ScreenerNotFound as e:
+        return analysis_svc.get_analysis(market_code)
+    except analysis_svc.AnalysisNotFound as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
 

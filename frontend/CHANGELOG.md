@@ -2,6 +2,17 @@
 
 All notable changes to the frontend service.
 
+## [0.46.0] — 2026-12-03
+
+### Added
+
+- **Screener** (`/screener`): import a named ticker universe, refresh it in the background with progress, and explore the rows with text, numeric-range and category filters, 1D k-means green/yellow/red bands, multi-layer sort (band or value), a column picker and the analysis modal on row click. Filters, sort layers and columns are saved per universe in the browser. EN, ES and JA.
+- **Analysis fields**: operating margin, PEG, governance risk and the 1-year price return.
+
+### Changed
+
+- **Asset Analysis route**: the watchlist analysis moved from `/screener` to `/asset-analysis`, its i18n keys moved to `analysis.*`, and its API calls use `/market/analysis`.
+
 ## [0.45.2] — 2026-12-03
 
 ### Fixed

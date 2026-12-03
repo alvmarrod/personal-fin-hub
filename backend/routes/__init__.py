@@ -11,6 +11,7 @@ from routes import (  # noqa: F401
     portfolio_assets,
     prices,
     schedules,
+    screener,
     transaction_fees,
     transaction_taxes,
     transactions,

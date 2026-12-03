@@ -385,6 +385,8 @@ class TestInitScheduler(unittest.TestCase):
             patch.object(Config, "market_api_rate_sync_hour_utc", new_callable=PropertyMock, return_value=None),
             # Same for the twice-daily macro data source sync cron.
             patch.object(Config, "macro_sync_hours_utc", new_callable=PropertyMock, return_value=[]),
+            # Same for the weekly screener universe sync.
+            patch.object(Config, "screener_sync_weekday", new_callable=PropertyMock, return_value=None),
         ]
         for p in self.patchers:
             p.start()
@@ -470,6 +472,19 @@ class TestInitScheduler(unittest.TestCase):
             init_scheduler()
         sched = get_scheduler()
         job = sched.get_job("macro_sync")
+        self.assertIsNotNone(job)
+        self.assertIsInstance(job.trigger, CronTrigger)
+        self.assertEqual(job.max_instances, 1)
+        self.assertEqual(job.misfire_grace_time, 21600)
+        self.assertIn("UTC", str(job.trigger.timezone))
+
+    def test_init_registers_screener_sync_job(self):
+        from scheduler.scheduler import get_scheduler, init_scheduler
+
+        with patch.object(Config, "screener_sync_weekday", new_callable=PropertyMock, return_value="mon"):
+            init_scheduler()
+        sched = get_scheduler()
+        job = sched.get_job("screener_sync")
         self.assertIsNotNone(job)
         self.assertIsInstance(job.trigger, CronTrigger)
         self.assertEqual(job.max_instances, 1)

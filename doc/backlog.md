@@ -422,7 +422,7 @@ All retirement tasks are done.
 | B21 | Design docs (plan, UC-64 to UC-66, calculations, view spec) | — | ✅ |
 | B22 | Schema + migration `036_market_fundamentals` + fundamentals sync | B21 | ✅ |
 | B23 | Asset analysis, fair value, checklist, trends and API | B22 | ✅ |
-| B24 | `/screener` view, table, detail modal, trends and i18n | B23 | ✅ |
+| B24 | `/asset-analysis` view, table, detail modal, trends and i18n | B23 | ✅ |
 | B25 | Docs status, changelogs, version bumps and full suites | B24 | ✅ |
 | B26 | Split-aware fair value and no growth cap | B23 | ✅ |
 
@@ -434,10 +434,10 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### Deliverables
 
-- `doc/plans/market_screener.md` — universe, data source, rate limits, fair
+- `doc/plans/asset_analysis.md` — universe, data source, rate limits, fair
   value, checklist, five-year trends and decisions.
-- `doc/uc_11_market_screener.md` — UC-64 to UC-66.
-- `doc/subsystems/views/screener.md`.
+- `doc/uc_11_asset_analysis.md` — UC-64 to UC-66.
+- `doc/subsystems/views/asset_analysis.md`.
 - `doc/calculations/finance.md` §19 and the inventory, UI, API, database and
   datasource updates.
 
@@ -459,9 +459,9 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### Deliverables
 
-- `screener_svc`: metric extraction, fair value, checklist, five-year trends and
+- `analysis_svc`: metric extraction, fair value, checklist, five-year trends and
   verdicts.
-- `GET /market/screener`, `GET /market/screener/{market_code}` and
+- `GET /market/analysis`, `GET /market/analysis/{market_code}` and
   `POST /market/sync-fundamentals`.
 - Formula, trend, route and validation tests.
 
@@ -471,7 +471,7 @@ Critical path: **B21 → B22 → B23 → B24 → B25**.
 
 ### Deliverables
 
-- `/screener` page under Investments: summary cards, sortable stock table,
+- `/asset-analysis` page under Investments: summary cards, sortable stock table,
   refresh and stale/error states.
 - `StockAnalysisModal` with fundamentals, fair value, checklist and five-year
   trends.
@@ -511,3 +511,66 @@ reference example.
 - EPS/growth sources and warnings in the detail response and UI.
 - Tests for the five-year CAGR, no cap, unit mismatch, EPS/P-E mismatch and
   outlier.
+
+---
+
+## Screener
+
+### Task Overview — Screener
+
+| ID | Task | Depends on | Status |
+|----|------|-----------|--------|
+| B27 | Design docs (plan, UC-67 to UC-70, calculations §20, view spec) | — | ✅ |
+| B28 | Screener tables, import, background sync and rows/detail API | B27 | ✅ |
+| B29 | `/screener` view, bands, filters, layered sort and i18n | B28 | ✅ |
+| B30 | Docs status, changelogs, version bump and full suites | B29 | ✅ |
+
+Critical path: **B27 → B28 → B29 → B30**.
+
+### B27 · Design Docs
+
+**Status**: ✅
+
+- `doc/plans/screener.md` — universe, data, sync, bands, filters, sort and API.
+- `doc/uc_12_screener.md` — UC-67 to UC-70.
+- `doc/calculations/finance.md` §20 — 1D k-means bands.
+- `doc/subsystems/views/screener.md` — view spec.
+
+### B28 · Screener Data and API
+
+**Status**: ✅ · **Depends on**: B27
+
+### Deliverables
+
+- Migration `037_screener_universe` (`screener_symbols`, `screener_sync`).
+- Ticker import, replace and delete.
+- Background sync with progress, freshness skip, per-symbol errors, circuit
+  breaker and the weekly scheduler job.
+- Flat rows and the stored detail; reuses the asset-analysis engine.
+- 1-year split-adjusted price return from the payload history.
+- Tests: parse, import, sync, rows, detail, errors.
+
+### B29 · Screener View
+
+**Status**: ✅ · **Depends on**: B28
+
+### Deliverables
+
+- `/screener` page with the universe selector, import panel and background
+  progress.
+- Table, column picker, text/range/category filters and layered sort.
+- 1D k-means bands, sign coloring for the 1-year price return and category
+  badges.
+- Per-universe browser state.
+- Detail modal on row click; EN/ES/JA.
+- Tests: clusters, bands, filters, sort, page interactions.
+
+### B30 · Docs and Release
+
+**Status**: ✅ · **Depends on**: B29
+
+### Deliverables
+
+- Status updates, README and roadmap.
+- Backend and frontend changelogs; BE `0.40.0` / FE `0.46.0`.
+- Full backend and frontend suites, lint, types, build and E2E.

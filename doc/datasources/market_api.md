@@ -128,9 +128,17 @@ The analysis stores `info`, `financials`, `balance_sheet`, `cashflow` and
 `dividends`. It drops `history` and the quarterly statements to keep the cache
 small.
 
-The provider also calculated `intrinsicValue`, `ROE`, `ROIC`, `pegRatio`,
-`targetRatio` and `annualGrowthRatio`. Each is a separate request. The analysis
-derives the same values from the cached payload, so one stock costs one request.
+The provider also calculates `intrinsicValue`, `ROE`, `ROIC`, `pegRatio`,
+`targetRatio` and `annualGrowthRatio`. The analysis derives the values it needs
+from the cached payload. Two field sources matter:
+
+- **PEG** — use `info.pegRatio`. The `/pegRatio/raw` endpoint returns a different
+  value for the same ticker, so it is not used.
+- **Risk** — `info.overallRisk` is the 1–10 governance risk (audit, board,
+  compensation, shareholder rights). Lower is better.
+- **Annual growth** — `annualGrowthRatio` equals the 1-year price return. The
+  design uses the split-adjusted `history` close-to-close return instead of an
+  extra request.
 
 The annual statements are row-oriented JSON:
 
@@ -154,7 +162,19 @@ uses the last up to five and labels the range.
 - A single-flight lock prevents overlapping runs.
 - The app's circuit breaker stops the run when the provider is unavailable.
 - `fetched_at` changes only after a successful fetch.
-- See `doc/plans/market_screener.md` for the analysis and the view.
+- See `doc/plans/asset_analysis.md` for the analysis and the view.
+
+### Screener sync
+
+- The screener uses the same payload but stores a compact `StockAnalysis` per
+  `(universe, symbol)` instead of the raw payload.
+- One request per symbol, 2 seconds apart; 500 symbols ≈ 17 minutes.
+- Background thread with progress; the page polls the status.
+- Fresh rows (under 7 days) are skipped unless the refresh is full.
+- The 1-year price return is computed from `history` before the rest is
+  discarded.
+- A weekly scheduler job refreshes every universe.
+- See `doc/plans/screener.md`.
 
 ## Implementation Requirements
 
@@ -303,6 +323,6 @@ runs `sync_rates()` over every registered currency pair:
 - **Endpoints**: `/api/v1/market/health`, `/api/v1/market/{symbol}`, `/api/v1/market/{symbol}/price`, `/api/v1/market/{symbol}/{field}`
 - **Currency sync**: `POST /api/v1/currencies/sync` — dynamically generates all currency pair combinations and upserts OHLCV close values
 - **Macro**: symbol `^IRX` (13-week T-bill yield) is fetched as the USA `policy_rate` proxy, stored as a macro series (`doc/datasources/macro.md`)
-- **Asset analysis**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/market_screener.md`)
+- **Asset analysis**: one full symbol payload per stock, cached in `market_fundamentals`, analysed on request (`doc/plans/asset_analysis.md`)
 - **Tests**: Unit tests in `tests/test_market_api_client.py`
 - **Required by**: Analytics Engine, Portfolio Valuation, Currency Sync, Macro pipeline

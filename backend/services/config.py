@@ -90,6 +90,18 @@ class Config:
         return int(self.get("market_api.policy_rate_history_years", 5))
 
     @property
+    def screener_sync_weekday(self) -> str | None:
+        """Weekday for the scheduled screener sync; ``None`` disables it."""
+        value = self.get("screener.sync_weekday", "mon")
+        return None if value in (None, "") else str(value)
+
+    @property
+    def screener_sync_hour_utc(self) -> int | None:
+        """UTC hour for the scheduled screener sync; ``None`` disables it."""
+        value = self.get("screener.sync_hour_utc", 4)
+        return None if value is None else int(value)
+
+    @property
     def database_path(self) -> str:
         return self.get("database.path", "data/finhub.db")
 

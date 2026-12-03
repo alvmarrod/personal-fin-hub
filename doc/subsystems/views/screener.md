@@ -1,177 +1,141 @@
-# View: Asset Analysis (`/screener`)
+# View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.39.2 / FE 0.45.2).
-**Source** (planned): `frontend/src/routes/screener/+page.svelte`,
-`lib/components/modals/StockAnalysisModal.svelte`,
-`lib/components/Sparkline.svelte`.
+**Status**: implemented (BE 0.40.0 / FE 0.46.0).
+**Source**: `frontend/src/routes/screener/+page.svelte`,
+`frontend/src/lib/utils/screening.js`,
+`frontend/src/lib/api/screener.js`.
+**Design record**: `doc/plans/screener.md`. UC-67 to UC-70.
 
-Design record: `doc/plans/market_screener.md`. UC-64 to UC-66.
+## Purpose
+
+Exploratory screening of a broad, user-imported ticker universe. This is not
+the watchlist deep dive; that view lives at `/asset-analysis`.
 
 ## Layout
 
 ```text
-Asset Analysis                               [Refresh fundamentals]  Native currencies
+Screener                                  [Universe v] [Import] [Refresh]
+Search... [Filters] [Sort] [Columns]                         120 of 500 rows
 
-+----------------+----------------+----------------+----------------+
-| Stocks         | Analysed       | Below fair     | Average score  |
-| 12             | 9              | value 4        | 5.4 / 8        |
-+----------------+----------------+----------------+----------------+
+[ optional import panel, filter row, sort panel or column picker ]
 
-Ticker / Name      Price   Fair value  Margin   P/E   ROE    Score  Trend    Verdict
-AAPL  Apple Inc.   250.00  280.00      +10.7%   30    150%   5/8    Growing  Good
-MSFT  Microsoft    420.00  450.00      +6.7%    35    30%    5/8    Stable   Fair
+Ticker / Name    Sector  Annual growth  D/E  ROE  Rev growth  Op margin  P/E ...
+AAPL Apple Inc.  Tech    +23.9%         40%  150% +8%         +33%       39.4
+...
 ```
 
-Below 900px the summary cards stack and the table scrolls horizontally.
+## States
 
-## Data
-
-- `GET /market/screener` — summary counts and one item per stock market asset.
-- `GET /market/screener/{market_code}` — the detail.
-- `POST /market/sync-fundamentals` — bulk or per-asset refresh.
-
-The page does not apply the global display currency. The asset currency is shown
-next to the monetary values. The Held value is profile-specific and appears in
-the detail modal.
-
-## Summary cards
-
-| Card | Value |
+| State | Behavior |
 |---|---|
-| Stocks | Number of stock rows in the watchlist |
-| Analysed | Stocks with cached fundamentals |
-| Below fair value | Items with a positive margin of safety |
-| Average score | Mean checklist score of the analysed stocks |
+| Loading | Spinner while the universe list and rows load. |
+| No universes | Empty state with the Import action. |
+| Universe with no symbols | Empty state pointing at Import. |
+| Load error | Error card with Retry. |
+| Sync running | Status line with `done / total`; the page polls every 3 seconds. |
+| Sync failed | The status message shows the last error; stored rows stay visible. |
+| Stale rows | A badge on the ticker cell when the row is older than 7 days. |
 
-## Sort
+## Header
 
-- There is no filter bar.
-- Sortable columns. Default: score descending, then margin of safety.
+- **Universe selector**: switches between imported lists.
+- **Import tickers**: opens the import panel.
+- **Refresh data**: starts a background sync for the current universe.
+
+## Import panel
+
+- Universe name.
+- Ticker textarea: one per line or comma-separated; `#` starts a comment.
+- Replace toggle.
+- Import, Cancel and Delete universe.
+
+## Toolbar
+
+- Text search over ticker, name and sector.
+- **Filters** toggles a filter row under the table header.
+- **Clear filters** appears when any filter is active.
+- **Sort** opens the layer panel.
+- **Columns** opens the column picker.
+- Row count: shown / total.
+
+## Filter row
+
+Under each column:
+
+- numeric min/max inputs (inclusive);
+- a select for sector, recommendation and trend.
+
+A row with a missing value is excluded when its numeric filter is active.
+
+## Sort panel
+
+An ordered list of layers. Each layer has a field and a mode:
+
+- **value**: low to high or high to low;
+- **band**: green first or red first (clustered fields only);
+- **category**: best first or worst first (recommendation, trend).
+
+Layers can be added, moved up/down and removed. The first layer is the primary
+sort; later layers break ties. Ticker is the final tie-break. Nulls always sort
+last.
 
 ## Table
 
-| Column | Content |
+- Ticker and name are sticky on the left.
+- Columns default to Sector, Annual growth (1-year price), Debt/equity, ROE,
+  Revenue growth, Operating margin, P/E, PEG, Recommendation, Risk (1–10) and
+  Target %.
+- The column picker adds the rest: price, market cap, beta, ROIC, net margin,
+  earnings growth, FCF margin, dividend yield, forward P/E, fair value, margin
+  of safety, checklist score and trend.
+- Colored numeric cells use the universe-relative bands; the header tooltip
+  shows the cut points.
+- Recommendation and trend render as badges.
+- Row click opens `StockAnalysisModal` with the stored analysis.
+- The modal's refresh button starts a universe refresh.
+
+## Bands
+
+See `doc/calculations/finance.md` §20.
+
+- 1D k-means, `k = 3`, over the whole universe, before filters.
+- Green/yellow/red by the column's direction.
+- 1-year price growth is sign-colored: green above 0, red below 0.
+- Recommendation and trend use fixed categories.
+- Nulls are gray.
+
+## Persistence
+
+Per universe, in `localStorage` under `screener:{universe}`:
+
+- filters;
+- sort layers;
+- visible columns.
+
+The universe name itself is not persisted; the first universe loads on open.
+
+## API
+
+| Method | Path |
 |---|---|
-| Ticker / Name | Ticker and company name |
-| Price | Latest price, native currency |
-| Fair value | Intrinsic value, or `—` |
-| Margin | Discount to fair value |
-| P/E | Trailing P/E |
-| ROE | Return on equity |
-| Score | Passed / available criteria |
-| Trend | Overall five-year trend |
-| Verdict | Checklist verdict |
+| GET | `/screener/universes` |
+| POST | `/screener/universes/{universe}/symbols` |
+| DELETE | `/screener/universes/{universe}` |
+| GET | `/screener/universes/{universe}` |
+| GET | `/screener/universes/{universe}/symbols/{symbol}` |
+| POST | `/screener/universes/{universe}/sync` |
+| GET | `/screener/universes/{universe}/sync` |
 
-A warning marker appears on the fair value cell when the EPS or growth input is
-flagged.
+## Currency and performance
 
-Stocks without fundamentals show `—` in the analysis columns, with *Not
-fetched* in the verdict. Non-stock assets are not listed.
+- Amounts stay in the asset's native currency. Price and market cap are not
+  converted; the explorer is intended for one market at a time (for example,
+  the S&P 500).
+- All rows are loaded once and filtered/sorted in the browser. A few hundred
+  rows are instant; revisit the design above a few thousand.
 
-## Trend badges
+## i18n
 
-| Values | Badge |
-|---|---|
-| `growing`, `improving` | Green |
-| `stable` | Blue |
-| `mixed`, `volatile` | Orange |
-| `declining`, `deteriorating` | Red |
-| `insufficient` | Muted |
-
-## Detail modal
-
-```text
-Apple Inc.  AAPL                         STOCK · USD · Held
-Price 120.00   Fair value 142.50   Margin of safety +15.8%
-
-+-- Fundamentals -------------------------------------------+
-| Market cap 30.0B   P/E 24.0   Forward P/E 18.0   P/B 4.8 |
-| ROE 20%   ROIC 15%   Debt/equity 30%                     |
-| Net margin 12%   Revenue growth 8%   Earnings growth 10% |
-| FCF 5.0B   Dividend yield 1.0%   Payout 20%   Beta 1.1   |
-| 52-week 100.00 - 130.00   Analyst target 135.00          |
-+----------------------------------------------------------+
-
-+-- Fair value (Graham estimate) -----------------------------+
-| EPS 5.00   Growth 10.0%   Formula EPS x (8.5 + 2 x G x 100)|
-| Fair value 142.50   Price 120.00   Margin of safety 15.8%  |
-+-----------------------------------------------------------+
-
-+-- Buffett-style checklist --------------------------------+
-| ROE >= 15%             20.0%   Pass                        |
-| ROIC >= 12%            15.0%   Pass                        |
-| Debt/equity <= 50%     30.0%   Pass                        |
-| Net margin >= 10%      12.0%   Pass                        |
-| FCF > 0                5.0B    Pass                        |
-| Growth > 0             8.0% / 10.0%  Pass                  |
-| Margin of safety >= 25% 15.8%  Fail                        |
-| Forward P/E <= 20      18.0    Pass                        |
-| Score 7 / 8 · Strong                                      |
-+-----------------------------------------------------------+
-
-+-- Five-year trends ---------------------------------------+
-| Metric          FY21  FY22  FY23  FY24  FY25  CAGR / D  Trend     |
-| Revenue         100   112   126   139   154   +11.4%    Growing   |
-| Net income       12    14    15    18    21   +15.0%    Growing   |
-| Free cash flow    9    11    12    15    18   +18.9%    Growing   |
-| Net margin     12.0% 12.5% 11.9% 12.9% 13.6%  +1.6 pp   Stable    |
-| ROE            18.0% 19.0% 18.5% 20.0% 21.0%  +3.0 pp   Improving |
-| Overall: Growing                                           |
-+-----------------------------------------------------------+
-
-Fetched 01/12/2026 · Price from 02/12/2026 · [Refresh this asset]
-Educational analysis, not investment advice.
-```
-
-- The fair value card shows the EPS and growth sources, the raw growth, and any
-  input warnings.
-- The checklist shows value, threshold and pass/fail/unknown.
-- The trends table shows a small sparkline per row.
-- Monetary values are masked in privacy mode. Percentages and sparklines stay
-  visible.
-- The modal offers a per-asset refresh.
-
-## Behaviour
-
-- **Load**: the page reads the cache. It never syncs on open.
-- **Refresh fundamentals**: calls the bulk sync with the 7-day freshness window.
-  The button shows a spinner. The page reloads after the response.
-- **Refresh this asset**: calls the sync with one `market_code`.
-- **Refresh summary**: after a sync, the page reports updated, skipped and failed
-  items. A circuit-open response shows a warning and keeps the cache.
-- **Stale**: a payload older than 7 days shows a stale badge. The data stays
-  visible.
-- **Not fetched**: a stock with no payload shows *Not fetched* and is included in
-  the next refresh.
-- **Privacy**: monetary values are masked; ratios and percentages stay visible.
-- **Error**: an API failure shows an error card with Retry. Cached rows stay
-  visible when the analysis request itself succeeds.
-
-## Edge cases
-
-| Case | Behaviour |
-|---|---|
-| No stocks in the watchlist | Empty state with a link to Market Assets. |
-| No fundamentals | *Not fetched*; the refresh fetches it. |
-| Stale fundamentals | Badge with the fetch date; keep the cache. |
-| Circuit open | Warning; keep cached data; the refresh reports the state. |
-| Non-stock asset | Excluded from the list. The detail endpoint still resolves it. |
-| No price | Use `info.currentPrice`; if none, show `—`. |
-| Fair value unavailable | Show `—` and the reason in the detail. |
-| EPS and P/E disagree | Use the P/E-implied EPS and show a warning. |
-| Growth looks like a percentage | Normalize it and show a warning. |
-| Fair value outlier | Keep the value, show a warning and mark the margin criterion unknown. |
-| Fewer than three trend years | Trend shows *Insufficient*. |
-| Privacy mode | Amounts masked; ratios and sparklines visible. |
-| Display currency | The page keeps native currencies. |
-| Profile switch | The watchlist stays; the detail Held value changes with the profile. |
-
-## Out of scope
-
-- Whole-market discovery.
-- ETF, fund and crypto fundamentals.
-- Top picks or a ranking model.
-- Automatic refresh on page open.
-- Display-currency conversion of per-share values.
-- Split-adjusted per-share trends (future; the fair value already cross-checks EPS with P/E).
-- Intraday analysis or price prediction.
+All labels, states and column names are localized in EN, ES and JA. Field names
+under `screener.column.*`; recommendations under `screener.rec.*`; sort and
+filter labels under `screener.sort.*`. Trend labels reuse `analysis.trend.*`.

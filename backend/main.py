@@ -26,6 +26,7 @@ from routes import (
     profiles,
     retirement,
     schedules,
+    screener,
     stock_splits,
     strategy,
     tax_bases,
@@ -137,6 +138,7 @@ app.include_router(updates.router, prefix="/api/v1")
 app.include_router(version.router, prefix="/api/v1")
 app.include_router(backups.router, prefix="/api/v1")
 app.include_router(market.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
+app.include_router(screener.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(currencies.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(entities.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(fiscal_exemptions.router, prefix="/api/v1", dependencies=[Depends(require_profile)])

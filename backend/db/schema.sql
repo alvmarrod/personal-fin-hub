@@ -188,6 +188,25 @@ CREATE TABLE market_fundamentals (
     payload TEXT NOT NULL
 );
 
+CREATE TABLE screener_symbols (
+    universe TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    fetched_at TEXT,
+    analysis TEXT,
+    PRIMARY KEY (universe, symbol)
+);
+
+CREATE TABLE screener_sync (
+    universe TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'idle',
+    total INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    failed INTEGER NOT NULL DEFAULT 0,
+    started_at TEXT,
+    finished_at TEXT,
+    message TEXT
+);
+
 CREATE TABLE balance_snapshots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity_id INTEGER NOT NULL REFERENCES entities(id),

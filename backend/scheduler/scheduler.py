@@ -604,6 +604,36 @@ def _register_macro_sync_job(sched: BackgroundScheduler) -> None:
     )
 
 
+def _run_screener_sync() -> None:
+    """Refresh every imported screener universe."""
+    from services.screener_svc import sync_all_universes
+
+    try:
+        sync_all_universes()
+        logger.info("Screener sync (cron) finished")
+    except Exception:
+        logger.exception("Screener sync (cron) failed")
+
+
+def _register_screener_sync_job(sched: BackgroundScheduler) -> None:
+    from services.config import config
+
+    weekday = config.screener_sync_weekday
+    hour = config.screener_sync_hour_utc
+    if weekday is None or hour is None:
+        return
+    sched.add_job(
+        _run_screener_sync,
+        trigger=CronTrigger(day_of_week=weekday, hour=hour, minute=0, timezone="UTC"),
+        id="screener_sync",
+        name="Screener universe sync",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        misfire_grace_time=21600,
+    )
+
+
 def init_scheduler() -> None:
     sched = get_scheduler()
     conn = get_db()
@@ -616,6 +646,8 @@ def init_scheduler() -> None:
     _register_rate_sync_job(sched)
 
     _register_macro_sync_job(sched)
+
+    _register_screener_sync_job(sched)
 
     if backup_enabled():
         hour, minute = backup_cron_parts()

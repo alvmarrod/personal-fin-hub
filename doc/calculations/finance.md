@@ -90,6 +90,10 @@ This document describes how financial values are computed throughout the system 
     - [19.3 Quality checklist](#193-quality-checklist)
     - [19.4 Five-year trends](#194-five-year-trends)
     - [19.5 Not included](#195-not-included)
+  - [20. Screener Bands](#20-screener-bands)
+    - [20.1 1D k-means](#201-1d-k-means)
+    - [20.2 Direction](#202-direction)
+    - [20.3 Special modes](#203-special-modes)
   - [Appendix: Calculations Not Currently Defined](#appendix-calculations-not-currently-defined)
 
 ---
@@ -983,9 +987,9 @@ The engine uses these forms directly when `r = 0` to avoid a division by zero.
 
 ## 19. Asset Analysis
 
-The `/screener` view analyses the market-asset watchlist. The calculation is
+The `/asset-analysis` view analyses the market-asset watchlist. The calculation is
 read-only: it uses the cached external payload and the latest stored price. See
-`doc/plans/market_screener.md` for the universe, API and view.
+`doc/plans/asset_analysis.md` for the universe, API and view.
 
 ### 19.1 Data source and units
 
@@ -1163,6 +1167,62 @@ The overall business trend is `growing`.
 - Display-currency conversion of per-share values.
 - Taxes, fees and portfolio returns.
 - Intraday analysis and price prediction.
+
+---
+
+## 20. Screener Bands
+
+The screener colors each numeric column relative to the imported universe. The
+thresholds are not fixed; they are recomputed from the data on every load, so a
+different universe or a refreshed dataset can move the colors.
+
+### 20.1 1D k-means
+
+For one column:
+
+1. Take the non-null values of all rows in the universe.
+2. Sort them.
+3. Run deterministic 1D k-means with `k = 3`. The seeds are the values at the
+   1/6, 1/2 and 5/6 quantiles; assignment and centroid updates repeat until
+   stable (at most 25 iterations).
+4. Sort the three centroids. The cut points are the midpoints between adjacent
+   centroids: `(c1 + c2) / 2` and `(c2 + c3) / 2` — that is, one midpoint per
+   adjacent pair.
+5. A value belongs to the low, middle or high group by the number of cuts it
+   exceeds.
+
+If the column has fewer than three distinct values, the number of groups shrinks.
+If it has one distinct value, there is no band. Nulls are never clustered; they
+stay gray.
+
+With two groups the bands are green and red. With three, the middle group is
+yellow. The groups are not equal-sized: k-means follows the density of the
+values, so an outlier can form its own group. That is intentional; it mirrors
+the spreadsheet method this replaces.
+
+### 20.2 Direction
+
+The cluster order is fixed (low, middle, high); the column decides which end is
+green.
+
+| Direction | Columns |
+|---|---|
+| Higher is better | ROE, ROIC, revenue growth, operating margin, net margin, earnings growth, FCF margin, dividend yield, target %, margin of safety, score |
+| Lower is better | Debt/equity, P/E, forward P/E, PEG, risk |
+
+Rows with no value are gray and are excluded when a numeric filter is active.
+
+### 20.3 Special modes
+
+- **Sign only** — 1-year price growth: green above 0, red below 0, gray at 0.
+- **Category** — recommendation (strong buy/buy green, hold yellow,
+  sell/strong sell red); trend (growing/improving green,
+  stable/mixed/volatile yellow, declining/deteriorating red).
+- **No color** — price, market cap, beta, fair value, sector.
+
+The bands apply to the whole universe before filtering, so a filter never
+changes the colors of the remaining rows. The row data and the band logic live
+in `frontend/src/lib/utils/screening.js`.
 
 ---
 

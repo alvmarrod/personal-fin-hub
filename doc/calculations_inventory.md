@@ -186,14 +186,14 @@ is pure; the view stores only optional named scenario inputs. See
 
 ---
 
-## Asset Analysis (`/screener`)
+## Asset Analysis (`/asset-analysis`)
 
 Implemented. The universe is every stock market asset, held or watched. Other
-types are excluded. Amounts stay in the asset's native currency. See `doc/plans/market_screener.md` and UC-64 to UC-66.
+types are excluded. Amounts stay in the asset's native currency. See `doc/plans/asset_analysis.md` and UC-64 to UC-66.
 
 | Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
 |-----------|--------------|--------------------------------|--------|----------------------|
-| Summary card | Stocks / Analysed | Counts, not a calculation | ✅ | `services/screener_svc.py` (`list_screener`) counts. |
+| Summary card | Stocks / Analysed | Counts, not a calculation | ✅ | `services/analysis_svc.py` (`list_analysis`) counts. |
 | Summary card | Below fair value | §19.2 | ✅ | Items with a positive margin of safety. |
 | Summary card | Average score | §19.3 | ✅ | Mean checklist score over analysed stocks, scaled to 8. |
 | Table column | Price / Fair value / Margin | §19.2 | ✅ | Latest `prices` row and the Graham estimate; a warning marker when the inputs are flagged. |
@@ -205,6 +205,27 @@ types are excluded. Amounts stay in the asset's native currency. See `doc/plans/
 | Detail | Buffett-style checklist | §19.3 | ✅ | Eight criteria with value and pass/fail/unknown. |
 | Detail | Five-year trends + sparkline | §19.4 | ✅ | Up to five annual columns per metric. |
 | Button | Refresh fundamentals | Not a calculation | ✅ | `POST /market/sync-fundamentals`. |
+
+---
+
+## Screener (`/screener`)
+
+Implemented. Broad, user-imported ticker universes, filtered and sorted in the
+browser. Amounts stay in the asset's native currency. See `doc/plans/screener.md`
+and UC-67 to UC-70.
+
+| Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
+|-----------|--------------|--------------------------------|--------|----------------------|
+| Universe | Imported ticker list | Not a calculation | ✅ | `screener_symbols`, `POST /screener/universes/{universe}/symbols`. |
+| Sync | Background refresh | §19 for the per-stock analysis | ✅ | `services/screener_svc.py`; `analysis_svc.analyse_symbol`. |
+| Table column | Market and fundamentals | §19.1, §20 | ✅ | Price, 1-year price return, market cap, beta, D/E, ROE, ROIC, revenue growth, op margin, net margin, FCF margin, dividend yield, earnings growth. |
+| Table column | Valuation | §19.2, §20 | ✅ | P/E, forward P/E, PEG, fair value, margin of safety. |
+| Table column | Analysts | §20 | ✅ | Recommendation, target %, risk (`info.overallRisk`, 1–10). |
+| Table column | Quality | §19.3, §20 | ✅ | Checklist score and trend. |
+| Cell color | Green/yellow/red bands | §20 | ✅ | 1D k-means k=3 per numeric column; sign mode for the 1-year price return; categories for recommendation and trend. |
+| Filter | Text, numeric range, category | §20 (band inputs) | ✅ | Client-side in `screening.js`. |
+| Sort | Layered band/value/category | §20 (band ranks) | ✅ | Ordered layers, nulls last, client-side. |
+| Detail | Stock analysis modal | §19 | ✅ | Stored `StockAnalysis` JSON. |
 
 ---
 

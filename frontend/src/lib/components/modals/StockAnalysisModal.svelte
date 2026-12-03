@@ -27,39 +27,39 @@
   };
 
   const CRITERION_KEYS = {
-    roe: 'screener.criterion.roe',
-    roic: 'screener.criterion.roic',
-    debt_to_equity: 'screener.criterion.debtToEquity',
-    profit_margin: 'screener.criterion.profitMargin',
-    free_cashflow: 'screener.criterion.fcf',
-    growth: 'screener.criterion.growth',
-    margin_of_safety: 'screener.criterion.marginOfSafety',
-    forward_pe: 'screener.criterion.forwardPe',
+    roe: 'analysis.criterion.roe',
+    roic: 'analysis.criterion.roic',
+    debt_to_equity: 'analysis.criterion.debtToEquity',
+    profit_margin: 'analysis.criterion.profitMargin',
+    free_cashflow: 'analysis.criterion.fcf',
+    growth: 'analysis.criterion.growth',
+    margin_of_safety: 'analysis.criterion.marginOfSafety',
+    forward_pe: 'analysis.criterion.forwardPe',
   };
 
   const TREND_ROWS = [
-    { key: 'revenue', labelKey: 'screener.trend.revenue', unit: 'amount' },
-    { key: 'net_income', labelKey: 'screener.trend.netIncome', unit: 'amount' },
-    { key: 'free_cashflow', labelKey: 'screener.trend.fcf', unit: 'amount' },
-    { key: 'net_margin', labelKey: 'screener.trend.netMargin', unit: 'pct' },
-    { key: 'roe', labelKey: 'screener.trend.roe', unit: 'pct' },
+    { key: 'revenue', labelKey: 'analysis.trend.revenue', unit: 'amount' },
+    { key: 'net_income', labelKey: 'analysis.trend.netIncome', unit: 'amount' },
+    { key: 'free_cashflow', labelKey: 'analysis.trend.fcf', unit: 'amount' },
+    { key: 'net_margin', labelKey: 'analysis.trend.netMargin', unit: 'pct' },
+    { key: 'roe', labelKey: 'analysis.trend.roe', unit: 'pct' },
   ];
 
   const SOURCE_KEYS = {
-    trailing_eps: 'screener.source.trailingEps',
-    pe_implied: 'screener.source.peImplied',
-    '5y_net_income_cagr': 'screener.source.netIncomeCagr',
-    '5y_eps_cagr': 'screener.source.epsCagr',
-    earnings_growth: 'screener.source.earningsGrowth',
+    trailing_eps: 'analysis.source.trailingEps',
+    pe_implied: 'analysis.source.peImplied',
+    '5y_net_income_cagr': 'analysis.source.netIncomeCagr',
+    '5y_eps_cagr': 'analysis.source.epsCagr',
+    earnings_growth: 'analysis.source.earningsGrowth',
   };
 
   const WARNING_KEYS = {
-    eps_pe_mismatch: 'screener.warning.epsPeMismatch',
-    growth_normalized: 'screener.warning.growthNormalized',
-    growth_unavailable: 'screener.warning.growthUnavailable',
-    growth_non_positive: 'screener.warning.growthNonPositive',
-    eps_unavailable: 'screener.warning.epsUnavailable',
-    fair_value_outlier: 'screener.warning.fairValueOutlier',
+    eps_pe_mismatch: 'analysis.warning.epsPeMismatch',
+    growth_normalized: 'analysis.warning.growthNormalized',
+    growth_unavailable: 'analysis.warning.growthUnavailable',
+    growth_non_positive: 'analysis.warning.growthNonPositive',
+    eps_unavailable: 'analysis.warning.epsUnavailable',
+    fair_value_outlier: 'analysis.warning.fairValueOutlier',
   };
 
   let currency = $derived(analysis?.currency ?? '');
@@ -109,8 +109,8 @@
   }
 
   function criterionState(criterion) {
-    if (criterion.passed == null) return t('screener.criterion.unknown');
-    return criterion.passed ? t('screener.criterion.pass') : t('screener.criterion.fail');
+    if (criterion.passed == null) return t('analysis.criterion.unknown');
+    return criterion.passed ? t('analysis.criterion.pass') : t('analysis.criterion.fail');
   }
 
   function sourceLabel(value) {
@@ -136,7 +136,7 @@
   }
 
   function trendLabel(value) {
-    return t(`screener.trend.${value ?? 'insufficient'}`);
+    return t(`analysis.trend.${value ?? 'insufficient'}`);
   }
 
   function trendClass(value) {
@@ -164,9 +164,9 @@
   }
 </script>
 
-<Modal {open} {onclose} title={t('screener.detail.title')} size="xl">
+<Modal {open} {onclose} title={t('analysis.detail.title')} size="xl">
   {#if loading}
-    <p class="state">{t('screener.detail.loading')}</p>
+    <p class="state">{t('analysis.detail.loading')}</p>
   {:else if error}
     <p class="state error-text">{error}</p>
   {:else if analysis}
@@ -176,7 +176,7 @@
           <h3>{analysis.long_name || analysis.name || analysis.market_code}</h3>
           <p class="meta">
             {analysis.ticker || analysis.market_code} · {typeLabel(analysis.asset_type)} · {analysis.currency} ·
-            {analysis.held ? t('screener.held') : t('screener.watched')}
+            {analysis.held ? t('analysis.held') : t('analysis.watched')}
           </p>
           {#if analysis.sector || analysis.industry}
             <p class="meta">{[analysis.sector, analysis.industry].filter(Boolean).join(' · ')}</p>
@@ -184,15 +184,15 @@
         </div>
         <div class="headline">
           <div>
-            <span class="label">{t('screener.detail.price')}</span>
+            <span class="label">{t('analysis.detail.price')}</span>
             <strong>{price(analysis.price)}</strong>
           </div>
           <div>
-            <span class="label">{t('screener.detail.fairValue')}</span>
+            <span class="label">{t('analysis.detail.fairValue')}</span>
             <strong>{price(analysis.fair_value)}</strong>
           </div>
           <div>
-            <span class="label">{t('screener.detail.margin')}</span>
+            <span class="label">{t('analysis.detail.margin')}</span>
             <strong class:positive={analysis.margin_of_safety_pct != null && analysis.margin_of_safety_pct > 0}>
               {pct(analysis.margin_of_safety_pct, true)}
             </strong>
@@ -201,55 +201,59 @@
       </div>
 
       {#if !analysis.has_fundamentals}
-        <p class="state">{t('screener.detail.noFundamentals')}</p>
+        <p class="state">{t('analysis.detail.noFundamentals')}</p>
       {:else}
         {#if analysis.fundamentals}
           <section>
-            <h4>{t('screener.detail.fundamentals')}</h4>
+            <h4>{t('analysis.detail.fundamentals')}</h4>
             <div class="fundamentals">
-              <div><span class="label">{t('screener.field.marketCap')}</span><span class="value">{money(analysis.fundamentals.market_cap)}</span></div>
-              <div><span class="label">{t('screener.field.pe')}</span><span class="value">{ratio(analysis.fundamentals.pe)}</span></div>
-              <div><span class="label">{t('screener.field.forwardPe')}</span><span class="value">{ratio(analysis.fundamentals.forward_pe)}</span></div>
-              <div><span class="label">{t('screener.field.pb')}</span><span class="value">{ratio(analysis.fundamentals.pb)}</span></div>
-              <div><span class="label">{t('screener.field.roe')}</span><span class="value">{pct(analysis.fundamentals.roe_pct)}</span></div>
-              <div><span class="label">{t('screener.field.roic')}</span><span class="value">{pct(analysis.fundamentals.roic_pct)}</span></div>
-              <div><span class="label">{t('screener.field.debtToEquity')}</span><span class="value">{pct(analysis.fundamentals.debt_to_equity_pct)}</span></div>
-              <div><span class="label">{t('screener.field.netMargin')}</span><span class="value">{pct(analysis.fundamentals.profit_margin_pct)}</span></div>
-              <div><span class="label">{t('screener.field.revenueGrowth')}</span><span class="value">{pct(analysis.fundamentals.revenue_growth_pct)}</span></div>
-              <div><span class="label">{t('screener.field.earningsGrowth')}</span><span class="value">{pct(analysis.fundamentals.earnings_growth_pct)}</span></div>
-              <div><span class="label">{t('screener.field.fcf')}</span><span class="value">{money(analysis.fundamentals.free_cashflow)}</span></div>
-              <div><span class="label">{t('screener.field.dividendYield')}</span><span class="value">{pct(analysis.fundamentals.dividend_yield_pct)}</span></div>
-              <div><span class="label">{t('screener.field.payout')}</span><span class="value">{pct(analysis.fundamentals.payout_ratio_pct)}</span></div>
-              <div><span class="label">{t('screener.field.beta')}</span><span class="value">{ratio(analysis.fundamentals.beta)}</span></div>
+              <div><span class="label">{t('analysis.field.marketCap')}</span><span class="value">{money(analysis.fundamentals.market_cap)}</span></div>
+              <div><span class="label">{t('analysis.field.pe')}</span><span class="value">{ratio(analysis.fundamentals.pe)}</span></div>
+              <div><span class="label">{t('analysis.field.forwardPe')}</span><span class="value">{ratio(analysis.fundamentals.forward_pe)}</span></div>
+              <div><span class="label">{t('analysis.field.pb')}</span><span class="value">{ratio(analysis.fundamentals.pb)}</span></div>
+              <div><span class="label">{t('analysis.field.peg')}</span><span class="value">{ratio(analysis.fundamentals.peg)}</span></div>
+              <div><span class="label">{t('analysis.field.operatingMargin')}</span><span class="value">{pct(analysis.fundamentals.operating_margin_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.risk')}</span><span class="value">{ratio(analysis.fundamentals.overall_risk)}</span></div>
+              <div><span class="label">{t('analysis.field.priceGrowth1y')}</span><span class="value">{pct(analysis.price_growth_1y_pct, true)}</span></div>
+              <div><span class="label">{t('analysis.field.roe')}</span><span class="value">{pct(analysis.fundamentals.roe_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.roic')}</span><span class="value">{pct(analysis.fundamentals.roic_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.debtToEquity')}</span><span class="value">{pct(analysis.fundamentals.debt_to_equity_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.netMargin')}</span><span class="value">{pct(analysis.fundamentals.profit_margin_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.revenueGrowth')}</span><span class="value">{pct(analysis.fundamentals.revenue_growth_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.earningsGrowth')}</span><span class="value">{pct(analysis.fundamentals.earnings_growth_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.fcf')}</span><span class="value">{money(analysis.fundamentals.free_cashflow)}</span></div>
+              <div><span class="label">{t('analysis.field.dividendYield')}</span><span class="value">{pct(analysis.fundamentals.dividend_yield_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.payout')}</span><span class="value">{pct(analysis.fundamentals.payout_ratio_pct)}</span></div>
+              <div><span class="label">{t('analysis.field.beta')}</span><span class="value">{ratio(analysis.fundamentals.beta)}</span></div>
               <div>
-                <span class="label">{t('screener.field.week52')}</span>
+                <span class="label">{t('analysis.field.week52')}</span>
                 <span class="value">{price(analysis.fundamentals.week52_low)} – {price(analysis.fundamentals.week52_high)}</span>
               </div>
-              <div><span class="label">{t('screener.field.analystTarget')}</span><span class="value">{price(analysis.fundamentals.analyst_target)}</span></div>
-              <div><span class="label">{t('screener.field.targetUpside')}</span><span class="value">{pct(analysis.fundamentals.target_upside_pct, true)}</span></div>
-              <div><span class="label">{t('screener.field.recommendation')}</span><span class="value">{analysis.fundamentals.recommendation || '—'}</span></div>
+              <div><span class="label">{t('analysis.field.analystTarget')}</span><span class="value">{price(analysis.fundamentals.analyst_target)}</span></div>
+              <div><span class="label">{t('analysis.field.targetUpside')}</span><span class="value">{pct(analysis.fundamentals.target_upside_pct, true)}</span></div>
+              <div><span class="label">{t('analysis.field.recommendation')}</span><span class="value">{analysis.fundamentals.recommendation || '—'}</span></div>
             </div>
           </section>
         {/if}
 
         <section>
-          <h4>{t('screener.detail.fairValueTitle')}</h4>
-          <p class="formula">{t('screener.detail.fairValueFormula')}</p>
-          <p class="formula-note">{t('screener.detail.fairValueHeuristic')}</p>
+          <h4>{t('analysis.detail.fairValueTitle')}</h4>
+          <p class="formula">{t('analysis.detail.fairValueFormula')}</p>
+          <p class="formula-note">{t('analysis.detail.fairValueHeuristic')}</p>
           <div class="fundamentals">
             <div>
-              <span class="label">{t('screener.detail.fairValueEps')}</span>
+              <span class="label">{t('analysis.detail.fairValueEps')}</span>
               <span class="value">{ratio(analysis.fair_value_eps)}</span>
               <span class="source">{sourceLabel(analysis.fair_value_eps_source)}</span>
             </div>
             <div>
-              <span class="label">{t('screener.detail.fairValueGrowth')}</span>
+              <span class="label">{t('analysis.detail.fairValueGrowth')}</span>
               <span class="value">{pct(analysis.fair_value_growth_pct)}</span>
               <span class="source">{sourceLabel(analysis.fair_value_growth_source)}</span>
             </div>
             {#if analysis.fair_value_growth_raw_pct != null && analysis.fair_value_growth_raw_pct !== analysis.fair_value_growth_pct}
               <div>
-                <span class="label">{t('screener.detail.growthRaw')}</span>
+                <span class="label">{t('analysis.detail.growthRaw')}</span>
                 <span class="value">{pct(analysis.fair_value_growth_raw_pct)}</span>
               </div>
             {/if}
@@ -264,7 +268,7 @@
         </section>
 
         <section>
-          <h4>{t('screener.detail.checklist')}</h4>
+          <h4>{t('analysis.detail.checklist')}</h4>
           <div class="checklist">
             {#each analysis.criteria as criterion (criterion.key)}
               <div class="criterion" class:pass={criterion.passed === true} class:fail={criterion.passed === false}>
@@ -276,25 +280,25 @@
           </div>
           {#if analysis.checklist_score != null && analysis.checklist_max}
             <p class="score">
-              {t('screener.detail.score', { score: analysis.checklist_score, max: analysis.checklist_max })}
-              {#if analysis.checklist_verdict} · {t(`screener.verdict.${analysis.checklist_verdict}`)}{/if}
+              {t('analysis.detail.score', { score: analysis.checklist_score, max: analysis.checklist_max })}
+              {#if analysis.checklist_verdict} · {t(`analysis.verdict.${analysis.checklist_verdict}`)}{/if}
             </p>
           {/if}
         </section>
 
         {#if analysis.trends}
           <section>
-            <h4>{t('screener.detail.trends')}</h4>
+            <h4>{t('analysis.detail.trends')}</h4>
             <div class="table-wrap">
               <table class="trend-table">
                 <thead>
                   <tr>
-                    <th>{t('screener.trend.metric')}</th>
+                    <th>{t('analysis.trend.metric')}</th>
                     {#each analysis.trends.years as year (year)}
                       <th class="num">{fy(year)}</th>
                     {/each}
-                    <th class="num">{t('screener.trend.change')}</th>
-                    <th>{t('screener.table.trend')}</th>
+                    <th class="num">{t('analysis.trend.change')}</th>
+                    <th>{t('analysis.table.trend')}</th>
                     <th></th>
                   </tr>
                 </thead>
@@ -317,22 +321,22 @@
               </table>
             </div>
             <p class="overall">
-              {t('screener.detail.overallTrend', { trend: trendLabel(analysis.trends.overall) })}
+              {t('analysis.detail.overallTrend', { trend: trendLabel(analysis.trends.overall) })}
             </p>
           </section>
         {/if}
       {/if}
 
       <div class="detail-footer">
-        <span class="meta">{t('screener.fetchedAt', { date: formatDate(analysis.fetched_at) })}</span>
+        <span class="meta">{t('analysis.fetchedAt', { date: formatDate(analysis.fetched_at) })}</span>
         {#if analysis.price_as_of}
-          <span class="meta">{t('screener.priceAsOf', { date: formatDate(analysis.price_as_of) })}</span>
+          <span class="meta">{t('analysis.priceAsOf', { date: formatDate(analysis.price_as_of) })}</span>
         {/if}
         <Button variant="secondary" size="sm" onclick={onrefresh} disabled={syncing}>
-          {syncing ? t('screener.refreshing') : t('screener.detail.refresh')}
+          {syncing ? t('analysis.refreshing') : t('analysis.detail.refresh')}
         </Button>
       </div>
-      <p class="disclaimer">{t('screener.detail.disclaimer')}</p>
+      <p class="disclaimer">{t('analysis.detail.disclaimer')}</p>
     </div>
   {/if}
 </Modal>
