@@ -796,7 +796,9 @@ class ScreenerRow(BaseModel):
     checklist_score: int | None = None
     checklist_max: int | None = None
     checklist_verdict: str | None = None
+    criteria: list[BuffettCriterion] = []
     trend: str | None = None
+    trend_metrics: dict[str, str] = {}
     fetched_at: str | None = None
     stale: bool = False
 

@@ -2,6 +2,17 @@
 
 All notable changes to the frontend service.
 
+## [0.48.0] — 2026-12-03
+
+### Added
+
+- **Screener quality and trend rails**: every row shows the eight Buffett criteria as pass/fail dots with a score and verdict, plus five trend verdict bars. A quality filter panel filters by any criterion or the overall trend.
+- **Inline analysis**: clicking a row expands the full checklist and five-year trends under it, with multiple rows open and cached detail. The screener no longer opens the analysis modal.
+
+### Changed
+
+- The screener rows response includes the compact checklist and trend verdicts; the shared analysis detail is reused by the modal and the expanded row.
+
 ## [0.47.0] — 2026-12-03
 
 ### Changed

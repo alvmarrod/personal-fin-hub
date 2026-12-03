@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.41.0] — 2026-12-03
+
+### Added
+
+- **Screener row summary**: `GET /screener/universes/{universe}` now returns each row's eight Buffett criteria and the five trend verdicts, so the screener can show checklist dots and trend bars without fetching every detail.
+
 ## [0.40.0] — 2026-12-03
 
 ### Added

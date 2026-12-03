@@ -233,7 +233,11 @@ def _row_from_analysis(analysis: StockAnalysis) -> ScreenerRow:
         checklist_score=analysis.checklist_score,
         checklist_max=analysis.checklist_max,
         checklist_verdict=analysis.checklist_verdict,
+        criteria=analysis.criteria,
         trend=analysis.trend,
+        trend_metrics={
+            key: metric.verdict for key, metric in (analysis.trends.metrics if analysis.trends else {}).items()
+        },
         fetched_at=analysis.fetched_at,
         stale=_is_stale(analysis.fetched_at),
     )

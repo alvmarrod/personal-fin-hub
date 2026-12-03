@@ -221,11 +221,13 @@ and UC-67 to UC-70.
 | Table column | Market and fundamentals | §19.1, §20 | ✅ | Price, 1-year price return, market cap, beta, D/E, ROE, ROIC, revenue growth, op margin, net margin, FCF margin, dividend yield, earnings growth. |
 | Table column | Valuation | §19.2, §20 | ✅ | P/E, forward P/E, PEG, fair value, margin of safety. |
 | Table column | Analysts | §20 | ✅ | Recommendation, target %, risk (`info.overallRisk`, 1–10). |
-| Table column | Quality | §19.3, §20 | ✅ | Checklist score and trend. |
+| Table column | Quality rail | §19.3 | ✅ | Eight criterion dots, score and verdict per row. |
+| Table column | Trends rail | §19.4 | ✅ | Overall verdict plus five metric verdict bars. |
 | Cell color | Green/yellow/red bands | §20 | ✅ | 1D k-means k=3 per numeric column; sign mode for the 1-year price return; categories for recommendation and trend. |
 | Filter | Text, numeric range, category | §20 (band inputs) | ✅ | Client-side in `screening.js`. |
+| Filter | Quality criteria and trend | §19.3, §19.4 | ✅ | Criteria Any/Pass/Fail plus overall trend. |
 | Sort | Layered band/value/category | §20 (band ranks) | ✅ | Ordered layers, nulls last, client-side. |
-| Detail | Stock analysis modal | §19 | ✅ | Stored `StockAnalysis` JSON. |
+| Detail | Inline expanded row | §19 | ✅ | Lazy full analysis in `StockAnalysisDetails`; multiple rows open. |
 
 ---
 

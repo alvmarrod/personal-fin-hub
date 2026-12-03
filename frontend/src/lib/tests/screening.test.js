@@ -68,6 +68,30 @@ describe('screening filters', () => {
     expect(result.map((row) => row.market_code)).toEqual(['AAA', 'BBB']);
   });
 
+  it('filters by checklist criterion and overall trend', () => {
+    const withAnalysis = rows.map((row, index) => ({
+      ...row,
+      criteria: [{ key: 'roe', passed: index < 2 }],
+      trend: index === 0 ? 'growing' : 'stable',
+    }));
+
+    const pass = applyFilters(withAnalysis, {
+      text: '',
+      ranges: {},
+      categories: {},
+      quality: { criteria: { roe: 'pass' }, trend: '' },
+    });
+    expect(pass.map((row) => row.market_code)).toEqual(['AAA', 'BBB']);
+
+    const growing = applyFilters(withAnalysis, {
+      text: '',
+      ranges: {},
+      categories: {},
+      quality: { criteria: {}, trend: 'growing' },
+    });
+    expect(growing.map((row) => row.market_code)).toEqual(['AAA']);
+  });
+
   it('applies a category filter', () => {
     const result = applyFilters(rows, {
       text: '',

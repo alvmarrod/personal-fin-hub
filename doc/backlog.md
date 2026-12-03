@@ -574,3 +574,12 @@ Critical path: **B27 → B28 → B29 → B30**.
 - Status updates, README and roadmap.
 - Backend and frontend changelogs; BE `0.40.0` / FE `0.46.0`.
 - Full backend and frontend suites, lint, types, build and E2E.
+
+### B31 · Analysis Rails and Inline Detail
+
+**Status**: ✅ · **Depends on**: B29
+
+- Row summary fields (`criteria`, `trend_metrics`) in the screener rows.
+- Quality and Trends rails, quality filters, and inline expanded detail.
+- Shared `StockAnalysisDetails` used by the screener and the Asset Analysis
+  modal.

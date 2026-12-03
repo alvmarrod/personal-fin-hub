@@ -1,6 +1,6 @@
 # View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.40.0 / FE 0.47.0).
+**Status**: implemented (BE 0.41.0 / FE 0.48.0).
 **Source**: `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`,
 `frontend/src/lib/api/screener.js`.
@@ -20,10 +20,13 @@ Screener
 │ Universe · 120 of 500 rows · Last sync 2026-12-03 12:00         │
 │ [Switch universe v] [Add ticker ___] [Add] [Import] [Refresh]   │
 ├─────────────────────────────────────────────────────────────────┤
-│ Search... [Filters] [Sort] [Columns]                            │
+│ Search... [Filters] [Quality filters] [Sort] [Columns]          │
 │                                                                 │
-│ Ticker / Name | Sector | Stock price 1y | D/E | ROE | Revenue ...│
-│ AAPL Apple Inc. | Tech | +23.9% | 40% | 150% | +8% ...          │
+│ ▸ Ticker / Name | Sector | Quality | Trends | Stock price 1y ... │
+│ ▸ AAPL Apple   | Tech   | ●●●●●●●○ 7/8 | Growing · ▮▮▮▮▮ | +23.9%│
+│ ▾ MSFT Microsoft| Tech  | ●●●●●●○○ 6/8 | Mixed · ▮▮▮▮▯   | -5%   │
+│   ┌ full checklist + five-year trends + fair value ───────────┐ │
+│   └───────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -63,6 +66,7 @@ The table and its universe are one visible block.
 - **Filters** toggles a filter row under the table header.
 - **Clear filters** appears when any filter is active.
 - **Sort** opens the layer panel.
+- **Quality filters** opens the criteria and trend filter panel.
 - **Columns** opens the column picker.
 - The row count is in the universe block header.
 
@@ -74,6 +78,11 @@ Under each column:
 - a select for sector, recommendation and trend.
 
 A row with a missing value is excluded when its numeric filter is active.
+
+## Quality filters
+
+A panel with each of the eight criteria as `Any / Pass / Fail`, plus the overall
+trend. The filters are combined with the metric filters and saved per universe.
 
 ## Sort panel
 
@@ -90,9 +99,13 @@ last.
 ## Table
 
 - Ticker and name are sticky on the left.
-- Columns default to Sector, Stock price 1y, Debt/equity, ROE, Revenue,
-  Operating margin, P/E, PEG, Recommendation, Risk (1–10) and Target %.
+- Columns default to Sector, Quality, Trends, Stock price 1y, Debt/equity, ROE,
+  Revenue, Operating margin, P/E, PEG, Recommendation, Risk (1–10) and Target %.
 - Sector sits immediately after the ticker column.
+- **Quality** shows eight criterion dots (green/red/gray), the score and the
+  verdict; each dot has a value/threshold/pass tooltip.
+- **Trends** shows the overall verdict and five metric verdict bars (revenue,
+  net income, FCF, net margin, ROE); each bar has a tooltip.
 - `Stock price 1y` is the 1-year price return; `Revenue` is the revenue growth
   rate (TTM YoY). Both labels carry a tooltip.
 - The column picker adds the rest: price, market cap, beta, ROIC, net margin,
@@ -101,8 +114,11 @@ last.
 - Colored numeric cells use the universe-relative bands; the header tooltip
   shows the cut points.
 - Recommendation and trend render as badges.
-- Row click opens `StockAnalysisModal` with the stored analysis.
-- The modal's refresh button starts a universe refresh.
+- Row click or the chevron expands the full analysis inline; multiple rows can
+  stay open.
+- The detail is fetched on first expansion and cached per symbol. It shows the
+  checklist, trends, fair value and fundamentals.
+- The expanded Refresh action starts a universe refresh.
 
 ## Bands
 
@@ -118,7 +134,7 @@ See `doc/calculations/finance.md` §20.
 
 Per universe, in `localStorage` under `screener:{universe}`:
 
-- filters;
+- filters, including the quality criteria and trend;
 - sort layers;
 - visible columns.
 

@@ -6,6 +6,8 @@
 
 export const SCREENER_FIELDS = [
   { key: 'sector', labelKey: 'screener.column.sector', group: 'context', format: 'text', band: 'none' },
+  { key: 'quality', labelKey: 'screener.quality', group: 'quality', format: 'quality', band: 'none' },
+  { key: 'trends', labelKey: 'screener.trends', group: 'quality', format: 'trends', band: 'none' },
   { key: 'price_growth_1y_pct', labelKey: 'screener.column.priceGrowth1y', hintKey: 'screener.column.priceGrowth1yHint', group: 'market', format: 'pct', sign: true, band: 'sign' },
   { key: 'price', labelKey: 'analysis.table.price', group: 'market', format: 'money', band: 'none' },
   { key: 'market_cap', labelKey: 'screener.column.marketCap', group: 'market', format: 'marketCap', band: 'none' },
@@ -33,6 +35,8 @@ export const SCREENER_FIELDS = [
 
 export const DEFAULT_COLUMNS = [
   'sector',
+  'quality',
+  'trends',
   'price_growth_1y_pct',
   'debt_to_equity_pct',
   'roe_pct',
@@ -241,6 +245,16 @@ export function applyFilters(rows, filters) {
     if (!value) continue;
     result = result.filter((row) => String(row[key] ?? '') === value);
   }
+  const quality = filters.quality ?? {};
+  for (const [key, state] of Object.entries(quality.criteria ?? {})) {
+    if (!state || state === 'any') continue;
+    result = result.filter((row) => {
+      const criterion = (row.criteria ?? []).find((item) => item.key === key);
+      if (!criterion || criterion.passed == null) return false;
+      return state === 'pass' ? criterion.passed : !criterion.passed;
+    });
+  }
+  if (quality.trend) result = result.filter((row) => row.trend === quality.trend);
   return result;
 }
 
