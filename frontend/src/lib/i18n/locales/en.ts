@@ -549,6 +549,7 @@ const en: Record<string, string> = {
   'screener.warning.epsPeMismatch': 'EPS and P/E disagree; the P/E-implied EPS was used.',
   'screener.warning.growthNormalized': 'The reported growth looked like a percentage and was converted to a decimal.',
   'screener.warning.growthUnavailable': 'Growth is unavailable; the fair value cannot be calculated.',
+  'screener.warning.growthNonPositive': 'A positive growth rate is required for the Graham estimate.',
   'screener.warning.epsUnavailable': 'EPS is unavailable; the fair value cannot be calculated.',
   'screener.warning.fairValueOutlier': 'The fair value is an outlier; check the EPS and growth inputs.',
   'screener.fairValueWarning': 'Check the fair value inputs in the detail.',

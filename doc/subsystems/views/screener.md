@@ -1,6 +1,6 @@
 # View: Market Screener (`/screener`)
 
-**Status**: implemented (BE 0.39.1 / FE 0.45.1).
+**Status**: implemented (BE 0.39.2 / FE 0.45.2).
 **Source** (planned): `frontend/src/routes/screener/+page.svelte`,
 `lib/components/modals/StockAnalysisModal.svelte`,
 `lib/components/Sparkline.svelte`.

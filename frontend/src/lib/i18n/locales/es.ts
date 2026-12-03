@@ -549,6 +549,7 @@ const es: Record<string, string> = {
   'screener.warning.epsPeMismatch': 'El BPA y el PER no coinciden; se usó el BPA implícito del PER.',
   'screener.warning.growthNormalized': 'El crecimiento reportado parecía un porcentaje y se convirtió a decimal.',
   'screener.warning.growthUnavailable': 'El crecimiento no está disponible; no se puede calcular el valor razonable.',
+  'screener.warning.growthNonPositive': 'Se requiere una tasa de crecimiento positiva para la estimación de Graham.',
   'screener.warning.epsUnavailable': 'El BPA no está disponible; no se puede calcular el valor razonable.',
   'screener.warning.fairValueOutlier': 'El valor razonable es atípico; revisa el BPA y el crecimiento.',
   'screener.fairValueWarning': 'Revisa las entradas del valor razonable en el detalle.',

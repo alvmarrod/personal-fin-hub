@@ -179,19 +179,21 @@ def _fair_value(info: dict, price: float | None, financials, years: list[str], n
             "warnings": [*warnings, "eps_unavailable"],
         }
 
-    net_income_cagr = _cagr(net_income)
     eps_series = _series(financials, ("Basic EPS", "Diluted EPS", "EPS"), years)
-    eps_cagr = _cagr(eps_series)
+    candidates = [
+        (_cagr(net_income), "5y_net_income_cagr"),
+        (_cagr(eps_series), "5y_eps_cagr"),
+        (_finite(info.get("earningsGrowth")), "earnings_growth"),
+    ]
+    usable = [(value, source) for value, source in candidates if value is not None and value > 0]
     growth_raw: float | None
-    if net_income_cagr is not None and net_income_cagr > 0:
-        growth_raw = net_income_cagr
-        growth_source = "5y_net_income_cagr"
-    elif eps_cagr is not None and eps_cagr > 0:
-        growth_raw = eps_cagr
-        growth_source = "5y_eps_cagr"
+    growth_source: str | None
+    if usable:
+        growth_raw, growth_source = usable[0]
     else:
-        growth_raw = _finite(info.get("earningsGrowth"))
-        growth_source = "earnings_growth"
+        # Report the first available input so the detail can explain the rejection.
+        available = [(value, source) for value, source in candidates if value is not None]
+        growth_raw, growth_source = available[0] if available else (None, None)
 
     if growth_raw is None or growth_raw <= 0:
         return {
@@ -203,7 +205,10 @@ def _fair_value(info: dict, price: float | None, financials, years: list[str], n
             "fair_value": None,
             "margin": None,
             "margin_for_criteria": None,
-            "warnings": [*warnings, "growth_unavailable"],
+            "warnings": [
+                *warnings,
+                "growth_unavailable" if growth_raw is None else "growth_non_positive",
+            ],
         }
 
     growth = growth_raw

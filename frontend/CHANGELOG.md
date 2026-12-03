@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.45.2] — 2026-12-03
+
+### Fixed
+
+- **Fair value growth warning**: a stock with negative five-year growth now shows the rejected growth value and source, with a localized "positive growth rate required" warning.
+
 ## [0.45.1] — 2026-12-03
 
 ### Fixed

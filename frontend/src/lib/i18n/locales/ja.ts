@@ -549,6 +549,7 @@ const ja: Record<string, string> = {
   'screener.warning.epsPeMismatch': 'EPSとPERが一致しないため、PERから逆算したEPSを使用しました。',
   'screener.warning.growthNormalized': '報告された成長率はパーセント表記とみなし、小数に変換しました。',
   'screener.warning.growthUnavailable': '成長率がないため、適正価値を計算できません。',
+  'screener.warning.growthNonPositive': 'グレアム推定には正の成長率が必要です。',
   'screener.warning.epsUnavailable': 'EPSがないため、適正価値を計算できません。',
   'screener.warning.fairValueOutlier': '適正価値が外れ値です。EPSと成長率を確認してください。',
   'screener.fairValueWarning': '詳細で適正価値の入力を確認してください。',

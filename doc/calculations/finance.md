@@ -1037,6 +1037,9 @@ margin_of_safety = discount
 - If growth is greater than `2.0`, treat it as a percentage and divide by 100.
   Flag `growth_normalized`.
 - If EPS or growth is unavailable, the fair value is unavailable.
+- A zero or negative growth rate is unavailable. The detail shows the rejected
+  value and its source with a "positive growth required" warning. The `8.5 + 2g`
+  factor reaches zero at −4.25%.
 - If `fair_value / price` is above 3 or below 0.33, flag `fair_value_outlier` and
   mark the margin-of-safety criterion unknown. The value stays visible.
 - `price` is the latest stored price. `info.currentPrice` is the fallback.

@@ -1,6 +1,6 @@
 # Plan — Market Screener
 
-**Status**: implemented (BE 0.39.1 / FE 0.45.1).
+**Status**: implemented (BE 0.39.2 / FE 0.45.2).
 **Source** (planned): `backend/services/fundamentals_sync_svc.py`,
 `backend/services/screener_svc.py`, `backend/routes/market.py`,
 `frontend/src/routes/screener/+page.svelte`.
@@ -171,6 +171,8 @@ Inputs:
 - If the growth value is greater than `2.0`, treat it as a percentage and divide
   by 100. This is a unit fix, not a cap.
 - If EPS or growth is unavailable, the fair value is unavailable.
+- A zero or negative growth rate is unavailable, because `8.5 + 2g` reaches zero
+  at −4.25%. The detail shows the rejected value and source with a warning.
 - If `fair_value / price` is above 3 or below 0.33, flag an outlier and mark the
   margin-of-safety criterion unknown. The value stays visible.
 - The analyst target (`info.targetMeanPrice`) is a separate reference. It is
@@ -519,7 +521,7 @@ model or ML is optional and is not part of this plan.
    updates.
 2. Backend: migration, sync service, analysis service, routes and tests.
 3. Frontend: page, table, detail modal, trends, sparkline, i18n and tests.
-4. Versions: BE `0.39.1`, FE `0.45.1`. One changelog entry per service.
+4. Versions: BE `0.39.2`, FE `0.45.2`. One changelog entry per service.
 
 ## Decisions log
 
