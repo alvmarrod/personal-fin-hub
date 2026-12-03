@@ -2,6 +2,17 @@
 
 All notable changes to the backend service.
 
+## [0.42.0] — 2026-12-03
+
+### Added
+
+- **Screener lists**: stable `screener_lists` IDs replace the name-keyed universe tables. Migration `038_screener_lists` preserves existing names, symbols, analyses and sync state.
+- **List API**: `POST /screener/lists` creates an empty list; `PATCH /screener/lists/{id}` renames it; `GET /screener/lists/{id}/symbols` lists tickers; `DELETE /screener/lists/{id}/symbols/{symbol}` removes one; `POST /screener/lists/{id}/symbols/remove` removes many. The scheduler syncs every list.
+
+### Changed
+
+- **Screener API paths**: the endpoints moved from `/screener/universes/{universe}` to `/screener/lists/{id}`. This is breaking for direct API clients; the frontend uses the new paths.
+
 ## [0.41.0] — 2026-12-03
 
 ### Added

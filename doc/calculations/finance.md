@@ -1172,15 +1172,15 @@ The overall business trend is `growing`.
 
 ## 20. Screener Bands
 
-The screener colors each numeric column relative to the imported universe. The
+The screener colors each numeric column relative to the imported list. The
 thresholds are not fixed; they are recomputed from the data on every load, so a
-different universe or a refreshed dataset can move the colors.
+different list or a refreshed dataset can move the colors.
 
 ### 20.1 1D k-means
 
 For one column:
 
-1. Take the non-null values of all rows in the universe.
+1. Take the non-null values of all rows in the list.
 2. Sort them.
 3. Run deterministic 1D k-means with `k = 3`. The seeds are the values at the
    1/6, 1/2 and 5/6 quantiles; assignment and centroid updates repeat until
@@ -1220,7 +1220,7 @@ Rows with no value are gray and are excluded when a numeric filter is active.
   stable/mixed/volatile yellow, declining/deteriorating red).
 - **No color** — price, market cap, beta, fair value, sector.
 
-The bands apply to the whole universe before filtering, so a filter never
+The bands apply to the whole list before filtering, so a filter never
 changes the colors of the remaining rows. The row data and the band logic live
 in `frontend/src/lib/utils/screening.js`.
 

@@ -1,34 +1,36 @@
 # Tier 12 — Screener
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: ✅ implemented (BE 0.42.0 / FE 0.49.0).
 
-Broad, exploratory screening of a user-imported ticker universe. The watchlist
+Broad, exploratory screening of a user-imported ticker list. The watchlist
 deep dive is in [uc_11_asset_analysis.md](uc_11_asset_analysis.md); the design
 record is [plans/screener.md](plans/screener.md).
 
 > Amounts stay in the asset's native currency. The screener does not apply the
 > display currency.
 
-## UC-67: Import a universe
+## UC-67: Manage lists
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: ✅ implemented (BE 0.42.0 / FE 0.49.0).
 
-**Trigger**: The user opens `/screener` and clicks *Import tickers*.
+**Trigger**: The user opens `/screener` and clicks *Manage lists*.
 
 **Main flow**:
 
-1. The user enters a universe name and pastes tickers, one per line or
-   comma-separated.
-2. The app normalizes to uppercase, drops duplicates, comments and invalid
-   tokens, and stores the list.
-3. The user can add to the existing list or replace it.
+1. The modal shows the existing lists and the selected list's tickers.
+2. The user can create an empty list, rename the selected list, or delete it.
+3. Tickers can be bulk-added (one per line or comma-separated), removed one by
+   one, or selected and removed in bulk.
+4. The app normalizes tickers to uppercase and drops duplicates, comments and
+   invalid tokens.
+5. After each change the page reloads the lists and the selected list's rows.
 
-### Quick add to an existing universe
+### Quick add to an existing list
 
-From the universe block header, the user enters one ticker and clicks *Add*.
+From the list block header, the user enters one ticker and clicks *Add*.
 
 1. The ticker is validated and uppercased.
-2. It is appended to the current universe.
+2. It is appended to the current list.
 3. The page reloads the rows and starts the background sync. Because fresh rows
    are skipped, only the new ticker is fetched.
 4. An existing ticker or an invalid token shows an inline message.
@@ -36,18 +38,23 @@ From the universe block header, the user enters one ticker and clicks *Add*.
 
 **Rules**:
 
-- A universe name is required.
-- The import does not fetch data. Names, sectors and fundamentals load on sync.
-- Deleting a universe removes its symbols and cached analyses.
+- A list name is required and must be unique.
+- Renaming a list keeps its symbols, analyses and saved screen state.
+- Adding tickers does not fetch data. Names, sectors and fundamentals load on
+  sync.
+- Deleting a list removes its symbols and cached analyses.
 
-**API**: `POST /screener/universes/{universe}/symbols`,
-`DELETE /screener/universes/{universe}`.
+**API**: `GET/POST /screener/lists`, `PATCH/DELETE /screener/lists/{id}`,
+`GET /screener/lists/{id}/symbols`,
+`POST /screener/lists/{id}/symbols`,
+`DELETE /screener/lists/{id}/symbols/{symbol}`,
+`POST /screener/lists/{id}/symbols/remove`.
 
-**UI pages**: `/screener` — Import panel.
+**UI pages**: `/screener` — Manage lists modal.
 
-## UC-68: Sync a universe
+## UC-68: Sync a list
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: ✅ implemented (BE 0.42.0 / FE 0.49.0).
 
 **Trigger**: The user clicks *Refresh data*, or the weekly scheduler job runs.
 
@@ -65,17 +72,17 @@ From the universe block header, the user enters one ticker and clicks *Add*.
 - Fresh rows (under 7 days) are skipped unless the refresh is full.
 - A failed symbol keeps its old row and is counted in `failed`.
 - The circuit breaker stops the run when the provider is unavailable.
-- One sync per universe at a time.
+- One sync per list at a time.
 - First S&P 500 sync is about 17 minutes.
 
-**API**: `POST /screener/universes/{universe}/sync`,
-`GET /screener/universes/{universe}/sync`.
+**API**: `POST /screener/lists/{id}/sync`,
+`GET /screener/lists/{id}/sync`.
 
 **UI pages**: `/screener` — Refresh and progress line.
 
 ## UC-69: Filter and rank the rows
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: ✅ implemented (BE 0.42.0 / FE 0.49.0).
 
 **Trigger**: The user types in the search box, opens *Filters*, or adds a sort
 layer.
@@ -87,7 +94,7 @@ layer.
 3. The quality filter panel narrows the rows by any of the eight criteria
    (`Any / Pass / Fail`) and the overall trend.
 4. The page computes the green/yellow/red bands per numeric column over the
-   whole universe, before filtering.
+   whole list, before filtering.
 5. Sort layers apply in order: band (green first or red first), value
    (ascending/descending) or category (best/worst first).
 6. The row count updates immediately.
@@ -101,11 +108,14 @@ layer.
 - Overall trend sorts Growing > Stable > Mixed > Deteriorating > Insufficient;
   the trend filter lists only those five values.
 - Nulls sort last in every direction, except the recommendation None rank.
-- Filters, sort layers and visible columns are saved per universe in the
+- Filters, sort layers and visible columns are saved per list in the
   browser.
-- Color bands are universe-relative; a refresh can move the cut points.
+- Color bands are list-relative; a refresh can move the cut points.
+- Header sort cycles: first click sorts, second toggles the direction, third
+  removes the simple column sort. Band layers added in the sort panel are
+  separate.
 
-**API**: `GET /screener/universes/{universe}`.
+**API**: `GET /screener/lists/{id}`.
 
 **UI pages**: `/screener` — toolbar, filter row, sort panel, table.
 
@@ -113,7 +123,7 @@ layer.
 
 ## UC-70: Inspect one symbol
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: ✅ implemented (BE 0.42.0 / FE 0.49.0).
 
 **Trigger**: The user clicks a table row or its chevron.
 
@@ -124,7 +134,7 @@ layer.
 3. The expanded panel shows the fundamentals, fair value, checklist and
    five-year trends.
 4. Multiple rows can stay open.
-5. The expanded Refresh action starts a universe refresh.
+5. The expanded Refresh action starts a list refresh.
 
 **Rules**:
 
@@ -132,7 +142,7 @@ layer.
 - The detail is fetched only on first expansion.
 - An unsynced symbol shows the load error and the Refresh action.
 
-**API**: `GET /screener/universes/{universe}/symbols/{symbol}`.
+**API**: `GET /screener/lists/{id}/symbols/{symbol}`.
 
 **UI pages**: `/screener` — row click or chevron.
 

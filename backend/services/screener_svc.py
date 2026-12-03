@@ -1,6 +1,6 @@
-"""Imported screener universes.
+"""Imported screener lists.
 
-The screener is a broad, exploratory view. A universe is a named ticker list
+The screener is a broad, exploratory view. A list is a named ticker set
 imported by the user (for example, the S&P 500). A background sync fetches the
 provider payload per symbol, derives the same analysis as the watchlist view,
 and stores the compact result. The API returns flat rows; filtering and sorting
@@ -9,6 +9,7 @@ happen in the browser.
 
 import logging
 import re
+import sqlite3
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -16,10 +17,12 @@ from datetime import UTC, datetime, timedelta
 from db.connection import get_db
 from models import (
     ScreenerImportResult,
+    ScreenerListInfo,
     ScreenerRow,
     ScreenerRowsResponse,
+    ScreenerSymbolInfo,
+    ScreenerSymbolsResponse,
     ScreenerSyncStatus,
-    ScreenerUniverseInfo,
     StockAnalysis,
 )
 from services import analysis_svc
@@ -39,7 +42,7 @@ MAX_AGE_HOURS = 168.0
 DEFAULT_PACE = 2.0
 SYMBOL_RE = re.compile(r"^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$")
 
-_running: set[str] = set()
+_running: set[int] = set()
 _running_guard = threading.Lock()
 
 
@@ -92,112 +95,179 @@ def parse_symbols(raw: str) -> list[str]:
     return symbols
 
 
-def _total(conn, universe: str) -> int:
-    row = conn.execute("SELECT COUNT(*) AS n FROM screener_symbols WHERE universe = ?", (universe,)).fetchone()
+def _total(conn, list_id: int) -> int:
+    row = conn.execute("SELECT COUNT(*) AS n FROM screener_symbols WHERE list_id = ?", (list_id,)).fetchone()
     return int(row["n"]) if row else 0
 
 
-def _universe_exists(conn, universe: str) -> bool:
-    return (
-        _total(conn, universe) > 0
-        or conn.execute("SELECT 1 FROM screener_sync WHERE universe = ?", (universe,)).fetchone() is not None
-    )
+def _synced(conn, list_id: int) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM screener_symbols WHERE list_id = ? AND analysis IS NOT NULL",
+        (list_id,),
+    ).fetchone()
+    return int(row["n"]) if row else 0
 
 
-def _status_from_row(row, universe: str, total: int) -> ScreenerSyncStatus:
+def _list_row(conn, list_id: int):
+    return conn.execute("SELECT id, name FROM screener_lists WHERE id = ?", (list_id,)).fetchone()
+
+
+def _require_list(conn, list_id: int):
+    row = _list_row(conn, list_id)
     if row is None:
-        return ScreenerSyncStatus(universe=universe, total=total)
-    return ScreenerSyncStatus(
-        universe=universe,
-        status=row["status"],
-        total=max(int(row["total"]), total),
-        done=int(row["done"]),
-        failed=int(row["failed"]),
-        started_at=row["started_at"],
-        finished_at=row["finished_at"],
-        message=row["message"],
-        running=row["status"] == "running",
+        raise ScreenerNotFound(f"Screener list '{list_id}' not found")
+    return row
+
+
+def _list_info(conn, row) -> ScreenerListInfo:
+    state = conn.execute("SELECT * FROM screener_sync WHERE list_id = ?", (row["id"],)).fetchone()
+    return ScreenerListInfo(
+        id=row["id"],
+        name=row["name"],
+        total=_total(conn, row["id"]),
+        synced=_synced(conn, row["id"]),
+        status=state["status"] if state else "idle",
+        done=int(state["done"]) if state else 0,
+        failed=int(state["failed"]) if state else 0,
+        started_at=state["started_at"] if state else None,
+        finished_at=state["finished_at"] if state else None,
+        message=state["message"] if state else None,
     )
 
 
-def status(universe: str) -> ScreenerSyncStatus:
+def list_lists() -> list[ScreenerListInfo]:
     conn = get_db()
     try:
-        total = _total(conn, universe)
-        if not _universe_exists(conn, universe):
-            raise ScreenerNotFound(f"Screener universe '{universe}' not found")
-        row = conn.execute("SELECT * FROM screener_sync WHERE universe = ?", (universe,)).fetchone()
-        return _status_from_row(row, universe, total)
+        rows = conn.execute("SELECT id, name FROM screener_lists ORDER BY name").fetchall()
+        return [_list_info(conn, row) for row in rows]
     finally:
         conn.close()
 
 
-def list_universes() -> list[ScreenerUniverseInfo]:
+def create_list(name: str) -> ScreenerListInfo:
+    clean = name.strip()
+    if not clean:
+        raise ScreenerError("a list name is required")
     conn = get_db()
     try:
+        try:
+            cursor = conn.execute(
+                "INSERT INTO screener_lists (name, created_at) VALUES (?, ?)",
+                (clean, _now_iso()),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ScreenerError("a list with that name already exists") from exc
+        if cursor.lastrowid is None:
+            raise ScreenerError("could not create the list")
+        list_id = int(cursor.lastrowid)
+        conn.execute("INSERT INTO screener_sync (list_id, status, total) VALUES (?, 'idle', 0)", (list_id,))
+        conn.commit()
+        return _list_info(conn, _list_row(conn, list_id))
+    finally:
+        conn.close()
+
+
+def rename_list(list_id: int, name: str) -> ScreenerListInfo:
+    clean = name.strip()
+    if not clean:
+        raise ScreenerError("a list name is required")
+    conn = get_db()
+    try:
+        _require_list(conn, list_id)
+        try:
+            conn.execute("UPDATE screener_lists SET name = ? WHERE id = ?", (clean, list_id))
+        except sqlite3.IntegrityError as exc:
+            raise ScreenerError("a list with that name already exists") from exc
+        conn.commit()
+        return _list_info(conn, _list_row(conn, list_id))
+    finally:
+        conn.close()
+
+
+def delete_list(list_id: int) -> None:
+    conn = get_db()
+    try:
+        _require_list(conn, list_id)
+        conn.execute("DELETE FROM screener_symbols WHERE list_id = ?", (list_id,))
+        conn.execute("DELETE FROM screener_sync WHERE list_id = ?", (list_id,))
+        conn.execute("DELETE FROM screener_lists WHERE id = ?", (list_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def list_symbols(list_id: int) -> ScreenerSymbolsResponse:
+    conn = get_db()
+    try:
+        _require_list(conn, list_id)
         rows = conn.execute(
-            """SELECT universe, COUNT(*) AS total,
-                      SUM(CASE WHEN analysis IS NOT NULL THEN 1 ELSE 0 END) AS synced,
-                      MAX(fetched_at) AS as_of
-               FROM screener_symbols GROUP BY universe ORDER BY universe"""
+            "SELECT symbol, fetched_at, analysis FROM screener_symbols WHERE list_id = ? ORDER BY symbol",
+            (list_id,),
         ).fetchall()
-        sync = {row["universe"]: row for row in conn.execute("SELECT * FROM screener_sync").fetchall()}
-        result = []
+        symbols: list[ScreenerSymbolInfo] = []
         for row in rows:
-            state = sync.get(row["universe"])
-            total = int(row["total"])
-            result.append(
-                ScreenerUniverseInfo(
-                    universe=row["universe"],
-                    total=total,
-                    synced=int(row["synced"] or 0),
-                    status=state["status"] if state else "idle",
-                    done=int(state["done"]) if state else 0,
-                    failed=int(state["failed"]) if state else 0,
-                    started_at=state["started_at"] if state else None,
-                    finished_at=state["finished_at"] if state else None,
-                    message=state["message"] if state else None,
+            analysis = None
+            if row["analysis"]:
+                try:
+                    analysis = StockAnalysis.model_validate_json(row["analysis"])
+                except ValueError:
+                    analysis = None
+            symbols.append(
+                ScreenerSymbolInfo(
+                    symbol=row["symbol"],
+                    name=analysis.name if analysis else None,
+                    sector=analysis.sector if analysis else None,
+                    fetched_at=row["fetched_at"],
+                    stale=_is_stale(row["fetched_at"]),
+                    has_analysis=analysis is not None,
                 )
             )
-        return result
+        return ScreenerSymbolsResponse(list_id=list_id, symbols=symbols)
     finally:
         conn.close()
 
 
-def import_symbols(universe: str, raw: str, replace: bool = False) -> ScreenerImportResult:
-    name = universe.strip()
-    if not name:
-        raise ScreenerError("a universe name is required")
+def add_symbols(list_id: int, raw: str) -> ScreenerImportResult:
     symbols = parse_symbols(raw)
-    if not symbols and not replace:
+    if not symbols:
         raise ScreenerError("no valid tickers found")
-
     conn = get_db()
     try:
-        removed = 0
-        if replace:
-            removed = conn.execute("DELETE FROM screener_symbols WHERE universe = ?", (name,)).rowcount
+        _require_list(conn, list_id)
         added = 0
         for symbol in symbols:
             cursor = conn.execute(
-                "INSERT OR IGNORE INTO screener_symbols (universe, symbol) VALUES (?, ?)",
-                (name, symbol),
+                "INSERT OR IGNORE INTO screener_symbols (list_id, symbol) VALUES (?, ?)",
+                (list_id, symbol),
             )
             added += cursor.rowcount
-        conn.execute("INSERT OR IGNORE INTO screener_sync (universe) VALUES (?)", (name,))
-        conn.execute("UPDATE screener_sync SET total = ? WHERE universe = ?", (_total(conn, name), name))
+        conn.execute("INSERT OR IGNORE INTO screener_sync (list_id) VALUES (?)", (list_id,))
+        conn.execute("UPDATE screener_sync SET total = ? WHERE list_id = ?", (_total(conn, list_id), list_id))
         conn.commit()
-        return ScreenerImportResult(universe=name, added=added, removed=removed, total=_total(conn, name))
+        return ScreenerImportResult(list_id=list_id, added=added, removed=0, total=_total(conn, list_id))
     finally:
         conn.close()
 
 
-def delete_universe(universe: str) -> None:
+def remove_symbols(list_id: int, symbols: list[str]) -> ScreenerImportResult:
+    clean = list(dict.fromkeys(symbol.strip().upper() for symbol in symbols if symbol and symbol.strip()))
     conn = get_db()
     try:
-        conn.execute("DELETE FROM screener_symbols WHERE universe = ?", (universe,))
-        conn.execute("DELETE FROM screener_sync WHERE universe = ?", (universe,))
-        conn.commit()
+        _require_list(conn, list_id)
+        removed = 0
+        if clean:
+            placeholders = ", ".join("?" for _ in clean)
+            cursor = conn.execute(
+                f"DELETE FROM screener_symbols WHERE list_id = ? AND symbol IN ({placeholders})",
+                (list_id, *clean),
+            )
+            removed = cursor.rowcount
+            conn.execute(
+                "UPDATE screener_sync SET total = ? WHERE list_id = ?",
+                (_total(conn, list_id), list_id),
+            )
+            conn.commit()
+        return ScreenerImportResult(list_id=list_id, added=0, removed=removed, total=_total(conn, list_id))
     finally:
         conn.close()
 
@@ -243,14 +313,13 @@ def _row_from_analysis(analysis: StockAnalysis) -> ScreenerRow:
     )
 
 
-def get_rows(universe: str) -> ScreenerRowsResponse:
+def get_rows(list_id: int) -> ScreenerRowsResponse:
     conn = get_db()
     try:
-        if not _universe_exists(conn, universe):
-            raise ScreenerNotFound(f"Screener universe '{universe}' not found")
+        list_row = _require_list(conn, list_id)
         rows = conn.execute(
-            "SELECT symbol, fetched_at, analysis FROM screener_symbols WHERE universe = ? ORDER BY symbol",
-            (universe,),
+            "SELECT symbol, fetched_at, analysis FROM screener_symbols WHERE list_id = ? ORDER BY symbol",
+            (list_id,),
         ).fetchall()
         items: list[ScreenerRow] = []
         as_of = None
@@ -268,7 +337,8 @@ def get_rows(universe: str) -> ScreenerRowsResponse:
             if row["fetched_at"] and (as_of is None or row["fetched_at"] > as_of):
                 as_of = row["fetched_at"]
         return ScreenerRowsResponse(
-            universe=universe,
+            list_id=list_id,
+            list_name=list_row["name"],
             as_of=as_of,
             total=len(items),
             synced=sum(1 for item in items if item.fetched_at),
@@ -278,15 +348,16 @@ def get_rows(universe: str) -> ScreenerRowsResponse:
         conn.close()
 
 
-def get_detail(universe: str, symbol: str) -> StockAnalysis:
+def get_detail(list_id: int, symbol: str) -> StockAnalysis:
     conn = get_db()
     try:
+        list_row = _require_list(conn, list_id)
         row = conn.execute(
-            "SELECT analysis FROM screener_symbols WHERE universe = ? AND symbol = ?",
-            (universe, symbol),
+            "SELECT analysis FROM screener_symbols WHERE list_id = ? AND symbol = ?",
+            (list_id, symbol),
         ).fetchone()
         if row is None:
-            raise ScreenerNotFound(f"Symbol '{symbol}' not found in '{universe}'")
+            raise ScreenerNotFound(f"Symbol '{symbol}' not found in '{list_row['name']}'")
         if not row["analysis"]:
             raise ScreenerNotFound(f"Symbol '{symbol}' has not been synced yet")
         return StockAnalysis.model_validate_json(row["analysis"])
@@ -294,13 +365,41 @@ def get_detail(universe: str, symbol: str) -> StockAnalysis:
         conn.close()
 
 
-def _mark_running(universe: str) -> None:
+def _status_from_row(row, list_id: int, name: str, total: int) -> ScreenerSyncStatus:
+    if row is None:
+        return ScreenerSyncStatus(list_id=list_id, name=name, total=total)
+    return ScreenerSyncStatus(
+        list_id=list_id,
+        name=name,
+        status=row["status"],
+        total=max(int(row["total"]), total),
+        done=int(row["done"]),
+        failed=int(row["failed"]),
+        started_at=row["started_at"],
+        finished_at=row["finished_at"],
+        message=row["message"],
+        running=row["status"] == "running",
+    )
+
+
+def status(list_id: int) -> ScreenerSyncStatus:
+    conn = get_db()
+    try:
+        list_row = _require_list(conn, list_id)
+        total = _total(conn, list_id)
+        row = conn.execute("SELECT * FROM screener_sync WHERE list_id = ?", (list_id,)).fetchone()
+        return _status_from_row(row, list_id, list_row["name"], total)
+    finally:
+        conn.close()
+
+
+def _mark_running(list_id: int) -> None:
     conn = get_db()
     try:
         conn.execute(
-            """INSERT INTO screener_sync (universe, status, total, done, failed, started_at, finished_at, message)
+            """INSERT INTO screener_sync (list_id, status, total, done, failed, started_at, finished_at, message)
                VALUES (?, 'running', ?, 0, 0, ?, NULL, NULL)
-               ON CONFLICT(universe) DO UPDATE SET
+               ON CONFLICT(list_id) DO UPDATE SET
                  status = 'running',
                  total = excluded.total,
                  done = 0,
@@ -308,34 +407,34 @@ def _mark_running(universe: str) -> None:
                  started_at = excluded.started_at,
                  finished_at = NULL,
                  message = NULL""",
-            (universe, _total(conn, universe), _now_iso()),
+            (list_id, _total(conn, list_id), _now_iso()),
         )
         conn.commit()
     finally:
         conn.close()
 
 
-def _mark_finished(universe: str, status_value: str, done: int, failed: int, message: str | None) -> None:
+def _mark_finished(list_id: int, status_value: str, done: int, failed: int, message: str | None) -> None:
     conn = get_db()
     try:
         conn.execute(
-            "UPDATE screener_sync SET status = ?, done = ?, failed = ?, finished_at = ?, message = ? WHERE universe = ?",
-            (status_value, done, failed, _now_iso(), message, universe),
+            "UPDATE screener_sync SET status = ?, done = ?, failed = ?, finished_at = ?, message = ? WHERE list_id = ?",
+            (status_value, done, failed, _now_iso(), message, list_id),
         )
         conn.commit()
     finally:
         conn.close()
 
 
-def _run_sync(universe: str, full: bool, pace: float) -> None:
+def _run_sync(list_id: int, full: bool, pace: float) -> None:
     conn = get_db()
     done = 0
     failed = 0
     last_error: str | None = None
     try:
         rows = conn.execute(
-            "SELECT symbol, fetched_at FROM screener_symbols WHERE universe = ? ORDER BY symbol",
-            (universe,),
+            "SELECT symbol, fetched_at FROM screener_symbols WHERE list_id = ? ORDER BY symbol",
+            (list_id,),
         ).fetchall()
         targets = [row["symbol"] for row in rows if full or not _is_fresh(row["fetched_at"])]
         skipped = len(rows) - len(targets)
@@ -343,8 +442,8 @@ def _run_sync(universe: str, full: bool, pace: float) -> None:
             last_error = f"{skipped} fresh"
         if not targets:
             conn.execute(
-                "UPDATE screener_sync SET status = 'done', done = 0, failed = 0, finished_at = ?, message = ? WHERE universe = ?",
-                (_now_iso(), last_error, universe),
+                "UPDATE screener_sync SET status = 'done', done = 0, failed = 0, finished_at = ?, message = ? WHERE list_id = ?",
+                (_now_iso(), last_error, list_id),
             )
             conn.commit()
             return
@@ -352,8 +451,8 @@ def _run_sync(universe: str, full: bool, pace: float) -> None:
         client = get_market_client()
         if not get_breaker(client.base_url).can_proceed():
             conn.execute(
-                "UPDATE screener_sync SET status = 'error', finished_at = ?, message = ? WHERE universe = ?",
-                (_now_iso(), "Market API unavailable", universe),
+                "UPDATE screener_sync SET status = 'error', finished_at = ?, message = ? WHERE list_id = ?",
+                (_now_iso(), "Market API unavailable", list_id),
             )
             conn.commit()
             return
@@ -374,8 +473,8 @@ def _run_sync(universe: str, full: bool, pace: float) -> None:
                     fetched_at=fetched_at,
                 )
                 conn.execute(
-                    "UPDATE screener_symbols SET fetched_at = ?, analysis = ? WHERE universe = ? AND symbol = ?",
-                    (fetched_at, analysis.model_dump_json(), universe, symbol),
+                    "UPDATE screener_symbols SET fetched_at = ?, analysis = ? WHERE list_id = ? AND symbol = ?",
+                    (fetched_at, analysis.model_dump_json(), list_id, symbol),
                 )
                 done += 1
             except (MarketAPIUnavailable, MarketAPINotFound, MarketAPIError, ValueError) as exc:
@@ -386,62 +485,62 @@ def _run_sync(universe: str, full: bool, pace: float) -> None:
                 last_error = str(exc)
                 logger.exception("Screener sync failed for %s", symbol)
             conn.execute(
-                "UPDATE screener_sync SET done = ?, failed = ?, message = ? WHERE universe = ?",
-                (done, failed, last_error, universe),
+                "UPDATE screener_sync SET done = ?, failed = ?, message = ? WHERE list_id = ?",
+                (done, failed, last_error, list_id),
             )
             conn.commit()
 
         conn.execute(
-            "UPDATE screener_sync SET status = ?, done = ?, failed = ?, finished_at = ?, message = ? WHERE universe = ?",
-            ("done" if failed == 0 else "error", done, failed, _now_iso(), last_error, universe),
+            "UPDATE screener_sync SET status = ?, done = ?, failed = ?, finished_at = ?, message = ? WHERE list_id = ?",
+            ("done" if failed == 0 else "error", done, failed, _now_iso(), last_error, list_id),
         )
         conn.commit()
     except Exception as exc:  # noqa: BLE001 - report the failure in the status row
-        logger.exception("Screener sync failed for %s", universe)
+        logger.exception("Screener sync failed for list %s", list_id)
         conn.execute(
-            "UPDATE screener_sync SET status = 'error', done = ?, failed = ?, finished_at = ?, message = ? WHERE universe = ?",
-            (done, failed, _now_iso(), str(exc), universe),
+            "UPDATE screener_sync SET status = 'error', done = ?, failed = ?, finished_at = ?, message = ? WHERE list_id = ?",
+            (done, failed, _now_iso(), str(exc), list_id),
         )
         conn.commit()
     finally:
         conn.close()
         with _running_guard:
-            _running.discard(universe)
+            _running.discard(list_id)
 
 
 @tracked("Screener sync")
-def sync_universe(universe: str, full: bool = False, pace: float = DEFAULT_PACE) -> ScreenerSyncStatus:
-    """Run one universe synchronously. Used by tests and the scheduler."""
-    status(universe)  # raise for an unknown universe
+def sync_list(list_id: int, full: bool = False, pace: float = DEFAULT_PACE) -> ScreenerSyncStatus:
+    """Run one list synchronously. Used by tests and the scheduler."""
+    status(list_id)  # raise for an unknown list
     with _running_guard:
-        if universe in _running:
-            return status(universe)
-        _running.add(universe)
-    _mark_running(universe)
-    _run_sync(universe, full, pace)
-    return status(universe)
+        if list_id in _running:
+            return status(list_id)
+        _running.add(list_id)
+    _mark_running(list_id)
+    _run_sync(list_id, full, pace)
+    return status(list_id)
 
 
-def start_sync(universe: str, full: bool = False) -> ScreenerSyncStatus:
+def start_sync(list_id: int, full: bool = False) -> ScreenerSyncStatus:
     """Start a background refresh and return immediately."""
-    status(universe)  # raise for an unknown universe
+    status(list_id)  # raise for an unknown list
     with _running_guard:
-        if universe in _running:
-            return status(universe)
-        _running.add(universe)
-    _mark_running(universe)
+        if list_id in _running:
+            return status(list_id)
+        _running.add(list_id)
+    _mark_running(list_id)
     threading.Thread(
         target=_run_sync,
-        args=(universe, full, DEFAULT_PACE),
+        args=(list_id, full, DEFAULT_PACE),
         daemon=True,
-        name=f"screener-sync-{universe}",
+        name=f"screener-sync-{list_id}",
     ).start()
-    return status(universe)
+    return status(list_id)
 
 
-def sync_all_universes() -> None:
-    for info in list_universes():
+def sync_all_lists() -> None:
+    for info in list_lists():
         try:
-            sync_universe(info.universe)
+            sync_list(info.id)
         except ScreenerError:
-            logger.exception("Screener sync failed for %s", info.universe)
+            logger.exception("Screener sync failed for list %s", info.id)

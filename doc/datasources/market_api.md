@@ -167,13 +167,13 @@ uses the last up to five and labels the range.
 ### Screener sync
 
 - The screener uses the same payload but stores a compact `StockAnalysis` per
-  `(universe, symbol)` instead of the raw payload.
+  `(list_id, symbol)` instead of the raw payload.
 - One request per symbol, 2 seconds apart; 500 symbols ≈ 17 minutes.
 - Background thread with progress; the page polls the status.
 - Fresh rows (under 7 days) are skipped unless the refresh is full.
 - The 1-year price return is computed from `history` before the rest is
   discarded.
-- A weekly scheduler job refreshes every universe.
+- A weekly scheduler job refreshes every list.
 - See `doc/plans/screener.md`.
 
 ## Implementation Requirements

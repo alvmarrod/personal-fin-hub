@@ -1,6 +1,6 @@
 /**
  * Client-side screening: field metadata, 1D k-means bands, filters and
- * multi-layer sort. The universe is small (hundreds of rows), so the browser
+ * multi-layer sort. A list is small (hundreds of rows), so the browser
  * owns the exploration and the API stays a plain row list.
  */
 

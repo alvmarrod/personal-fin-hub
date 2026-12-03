@@ -20,6 +20,7 @@
   import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
   import EmptyState from '$lib/components/EmptyState.svelte';
   import StockAnalysisDetails from '$lib/components/StockAnalysisDetails.svelte';
+  import ManageListsModal from '$lib/components/modals/ManageListsModal.svelte';
   import { CRITERION_KEYS, TREND_METRICS } from '$lib/utils/analysisKeys.js';
 
   const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$/;
@@ -37,17 +38,12 @@
   };
   const fieldMap = Object.fromEntries(SCREENER_FIELDS.map((field) => [field.key, field]));
 
-  let universes = $state([]);
-  let universe = $state('');
+  let lists = $state([]);
+  let listId = $state(null);
   let data = $state(null);
   let loading = $state(true);
   let error = $state('');
-  let importOpen = $state(false);
-  let importName = $state('');
-  let importText = $state('');
-  let importReplace = $state(false);
-  let importing = $state(false);
-  let importError = $state('');
+  let manageOpen = $state(false);
   let quickTicker = $state('');
   let quickAdding = $state(false);
   let quickMessage = $state('');
@@ -72,6 +68,7 @@
   let detailLoading = $state({});
   let detailErrors = $state({});
 
+  let selectedList = $derived(lists.find((list) => list.id === listId) ?? null);
   let rows = $derived(data?.rows ?? []);
   let bands = $derived(computeBands(rows));
   let filtered = $derived(applyFilters(rows, filters));
@@ -94,10 +91,10 @@
   );
 
   $effect(() => {
-    if (!stateReady || !universe) return;
+    if (!stateReady || listId == null) return;
     try {
       localStorage.setItem(
-        `screener:${universe}`,
+        `screener:list:${listId}`,
         JSON.stringify({ version: SCREENER_STATE_VERSION, filters, sortLayers, visible }),
       );
     } catch {
@@ -106,7 +103,7 @@
   });
 
   onMount(async () => {
-    await loadUniverses();
+    await loadLists();
     loading = false;
   });
 
@@ -116,29 +113,38 @@
     return typeof e?.message === 'string' ? e.message : t('screener.loadFailed');
   }
 
-  async function loadUniverses() {
+  async function loadLists() {
     try {
-      universes = await screenerApi.universes();
-      if (!universes.length) {
-        universe = '';
+      lists = await screenerApi.lists();
+      if (!lists.length) {
+        listId = null;
         data = null;
         return;
       }
-      if (!universe || !universes.some((item) => item.universe === universe)) {
-        await selectUniverse(universes[0].universe);
+      if (listId == null || !lists.some((list) => list.id === listId)) {
+        await selectList(lists[0].id);
       }
     } catch (e) {
       error = message(e);
     }
   }
 
-  function loadState(name) {
+  function loadState(list) {
     stateReady = false;
     filters = { text: '', ranges: {}, categories: {}, quality: { criteria: {}, trend: '' } };
     sortLayers = [];
     visible = [...DEFAULT_COLUMNS];
     try {
-      const raw = localStorage.getItem(`screener:${name}`);
+      const key = `screener:list:${list.id}`;
+      let raw = localStorage.getItem(key);
+      if (!raw) {
+        const legacy = localStorage.getItem(`screener:${list.name}`);
+        if (legacy) {
+          raw = legacy;
+          localStorage.setItem(key, legacy);
+          localStorage.removeItem(`screener:${list.name}`);
+        }
+      }
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (saved.filters && typeof saved.filters === 'object') {
@@ -164,9 +170,15 @@
     }
   }
 
-  async function selectUniverse(name) {
+  async function selectList(id) {
     stopPolling();
-    universe = name;
+    const list = lists.find((item) => item.id === id) ?? lists[0];
+    if (!list) {
+      listId = null;
+      data = null;
+      return;
+    }
+    listId = list.id;
     quickTicker = '';
     quickAdding = false;
     quickMessage = '';
@@ -175,14 +187,14 @@
     details = {};
     detailLoading = {};
     detailErrors = {};
-    loadState(name);
+    loadState(list);
     data = null;
     error = '';
     syncError = '';
     loading = true;
     try {
-      data = await screenerApi.rows(name);
-      syncStatus = await screenerApi.status(name).catch(() => null);
+      data = await screenerApi.rows(list.id);
+      syncStatus = await screenerApi.status(list.id).catch(() => null);
       if (syncStatus?.running) startPolling();
     } catch (e) {
       error = message(e);
@@ -193,19 +205,19 @@
   }
 
   async function loadRows() {
-    if (!universe) return;
+    if (listId == null) return;
     try {
-      data = await screenerApi.rows(universe);
+      data = await screenerApi.rows(listId);
     } catch (e) {
       error = message(e);
     }
   }
 
   async function refresh() {
-    if (!universe || syncing) return;
+    if (listId == null || syncing) return;
     syncError = '';
     try {
-      syncStatus = await screenerApi.startSync(universe);
+      syncStatus = await screenerApi.startSync(listId);
       startPolling();
     } catch (e) {
       syncError = message(e);
@@ -215,10 +227,10 @@
   function startPolling() {
     stopPolling();
     pollTimer = setInterval(async () => {
-      const current = universe;
+      const current = listId;
       try {
         const status = await screenerApi.status(current);
-        if (current !== universe) return;
+        if (current !== listId) return;
         syncStatus = status;
         if (!status.running) {
           stopPolling();
@@ -227,7 +239,7 @@
           detailLoading = {};
           detailErrors = {};
           await loadRows();
-          await loadUniverses();
+          await loadLists();
         }
       } catch {
         stopPolling();
@@ -242,40 +254,17 @@
     }
   }
 
-  async function submitImport() {
-    const name = importName.trim() || universe || 'My universe';
-    if (!importText.trim()) return;
-    importing = true;
-    importError = '';
-    try {
-      await screenerApi.importSymbols(name, importText, importReplace);
-      importOpen = false;
-      importText = '';
-      importName = '';
-      importReplace = false;
-      await loadUniverses();
-      await selectUniverse(name);
-    } catch (e) {
-      importError = message(e);
-    } finally {
-      importing = false;
-    }
+  function openManage() {
+    manageOpen = true;
   }
 
-  async function removeUniverse() {
-    if (!universe || !window.confirm(t('screener.deleteConfirm'))) return;
-    try {
-      await screenerApi.removeUniverse(universe);
-      universe = '';
-      data = null;
-      await loadUniverses();
-    } catch (e) {
-      error = message(e);
-    }
+  async function onListsChanged() {
+    await loadLists();
+    if (listId != null) await loadRows();
   }
 
   async function addTicker() {
-    if (!universe || syncing) return;
+    if (listId == null || syncing) return;
     const symbol = quickTicker.trim().toUpperCase();
     if (!SYMBOL_RE.test(symbol)) {
       quickMessage = t('screener.addTickerInvalid');
@@ -286,7 +275,7 @@
     quickMessage = '';
     quickError = false;
     try {
-      const result = await screenerApi.importSymbols(universe, symbol, false);
+      const result = await screenerApi.addSymbols(listId, symbol);
       if (!result.added) {
         quickMessage = t('screener.addTickerExists');
         quickError = true;
@@ -316,7 +305,7 @@
     detailLoading = { ...detailLoading, [symbol]: true };
     detailErrors = { ...detailErrors, [symbol]: '' };
     try {
-      const analysis = await screenerApi.detail(universe, symbol);
+      const analysis = await screenerApi.detail(listId, symbol);
       details = { ...details, [symbol]: analysis };
     } catch (e) {
       detailErrors = { ...detailErrors, [symbol]: message(e) };
@@ -430,20 +419,31 @@
     return field.key;
   }
 
+  function headerSortLayer(fieldKey) {
+    const mode = fieldMap[fieldKey]?.band === 'category' ? 'category' : 'value';
+    return sortLayers.find((layer) => layer.field === fieldKey && layer.mode === mode);
+  }
+
   function setSort(fieldKey) {
     const isCategory = fieldMap[fieldKey]?.band === 'category';
     const mode = isCategory ? 'category' : 'value';
-    const existing = sortLayers.find((layer) => layer.field === fieldKey && layer.mode === mode);
     const defaultDir = fieldMap[fieldKey]?.format === 'text' && !isCategory ? 'asc' : 'desc';
-    const dir = existing ? (existing.dir === 'asc' ? 'desc' : 'asc') : defaultDir;
-    sortLayers = [
-      { field: fieldKey, mode, dir },
-      ...sortLayers.filter((layer) => !(layer.field === fieldKey && layer.mode === mode)),
-    ];
+    const existing = headerSortLayer(fieldKey);
+    if (!existing) {
+      sortLayers = [{ field: fieldKey, mode, dir: defaultDir }, ...sortLayers];
+      return;
+    }
+    if (existing.dir === defaultDir) {
+      sortLayers = sortLayers.map((layer) =>
+        layer === existing ? { ...layer, dir: defaultDir === 'asc' ? 'desc' : 'asc' } : layer,
+      );
+      return;
+    }
+    sortLayers = sortLayers.filter((layer) => layer !== existing);
   }
 
   function sortIndicator(fieldKey) {
-    const layer = sortLayers.find((item) => item.field === fieldKey);
+    const layer = headerSortLayer(fieldKey);
     if (!layer) return '';
     return layer.dir === 'asc' ? '▲' : '▼';
   }
@@ -545,59 +545,28 @@
 
 <PageHeader title={t('screener.pageTitle')} subtitle={t('screener.pageSubtitle')} />
 
-{#if importOpen}
-  <section class="tool-panel import-panel">
-    <h3>{t('screener.importTitle')}</h3>
-    <label class="field">
-      <span>{t('screener.importName')}</span>
-      <input value={importName} placeholder="S&P 500" oninput={(event) => (importName = event.target.value)} />
-    </label>
-    <label class="field">
-      <span>{t('screener.importHint')}</span>
-      <textarea
-        rows="6"
-        placeholder={t('screener.importPlaceholder')}
-        value={importText}
-        oninput={(event) => (importText = event.target.value)}
-      ></textarea>
-    </label>
-    <label class="check">
-      <input type="checkbox" checked={importReplace} onchange={(event) => (importReplace = event.target.checked)} />
-      {t('screener.importReplace')}
-    </label>
-    {#if importError}<p class="error-message">{importError}</p>{/if}
-    <div class="panel-actions">
-      <Button size="sm" onclick={submitImport} disabled={importing || !importText.trim()}>
-        {importing ? t('screener.syncing') : t('screener.importSubmit')}
-      </Button>
-      <Button variant="secondary" size="sm" onclick={() => (importOpen = false)}>
-        {t('screener.importCancel')}
-      </Button>
-      {#if universe}
-        <Button variant="danger" size="sm" onclick={removeUniverse}>{t('screener.deleteUniverse')}</Button>
-      {/if}
-    </div>
-  </section>
-{/if}
-
 {#if loading}
   <LoadingSpinner message={t('screener.loading')} />
 {:else if error}
   <div class="error-card">
     <p class="error-message">{error}</p>
-    <Button variant="secondary" size="sm" onclick={() => selectUniverse(universe)}>{t('common.retry')}</Button>
+    <Button
+      variant="secondary"
+      size="sm"
+      onclick={() => (listId != null ? selectList(listId) : loadLists())}
+    >{t('common.retry')}</Button>
   </div>
-{:else if !universes.length}
-  <EmptyState title={t('screener.noUniverses')} message={t('screener.noUniversesMsg')} />
+{:else if !lists.length}
+  <EmptyState title={t('screener.noLists')} message={t('screener.noListsMsg')} />
   <div class="empty-action">
-    <Button variant="primary" size="sm" onclick={() => (importOpen = true)}>{t('screener.import')}</Button>
+    <Button variant="primary" size="sm" onclick={openManage}>{t('screener.manageLists')}</Button>
   </div>
 {:else}
   <section class="universe-block">
     <header class="universe-head">
       <div class="universe-id">
-        <span class="eyebrow">{t('screener.universe')}</span>
-        <h2>{universe}</h2>
+        <span class="eyebrow">{t('screener.list')}</span>
+        <h2>{selectedList?.name ?? '—'}</h2>
         <p class="universe-meta">
           {t('screener.rowsCount', { shown: sorted.length, total: rows.length })}
           {#if data?.as_of}<span> · {t('screener.lastSync', { date: formatDate(data.as_of) })}</span>{/if}
@@ -606,14 +575,14 @@
       </div>
       <div class="universe-actions">
         <label class="switch">
-          <span>{t('screener.switchUniverse')}</span>
+          <span>{t('screener.switchList')}</span>
           <select
             class="universe-select"
-            value={universe}
-            onchange={(event) => selectUniverse(event.target.value)}
+            value={listId}
+            onchange={(event) => selectList(Number(event.target.value))}
           >
-            {#each universes as item (item.universe)}
-              <option value={item.universe}>{item.universe}</option>
+            {#each lists as item (item.id)}
+              <option value={item.id}>{item.name}</option>
             {/each}
           </select>
         </label>
@@ -637,8 +606,8 @@
             {quickAdding ? '…' : t('screener.addTickerAction')}
           </Button>
         </div>
-        <Button variant="secondary" size="sm" onclick={() => (importOpen = !importOpen)}>
-          {t('screener.import')}
+        <Button variant="secondary" size="sm" onclick={openManage}>
+          {t('screener.manageLists')}
         </Button>
         <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
           {syncing ? t('screener.syncing') : t('screener.sync')}
@@ -938,6 +907,13 @@
 {/if}
 
 
+<ManageListsModal
+  open={manageOpen}
+  selectedListId={listId}
+  onclose={() => (manageOpen = false)}
+  onchanged={onListsChanged}
+/>
+
 <style>
   .universe-block {
     border: 1px solid var(--color-border);
@@ -1019,33 +995,12 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
   }
-  .import-panel h3 {
-    margin: 0 0 var(--space-3);
-    font-size: var(--font-size-sm);
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin-bottom: var(--space-3);
-    font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
-  }
-  .field textarea {
-    font-family: var(--font-mono);
-  }
   .check {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     margin-right: var(--space-3);
     font-size: var(--font-size-sm);
-  }
-  .panel-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
   }
   .toolbar {
     display: flex;

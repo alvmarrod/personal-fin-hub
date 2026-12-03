@@ -16,7 +16,7 @@
 - [x] **Debt tracking** — Payable and receivable debts with effective-dated rates, selectable day count, installment modes and rate resets, payments split into principal / interest / fees / insurance / other, an optional imported amortisation plan, and early settlement. New Tracking sidebar section with Income. See [doc/plans/debt.md](doc/plans/debt.md).
 - [x] **Retirement simulation** — Four what-if modes in today's money: income from a capital, capital for an income, and the monthly saving needed to reach either goal. Balance-over-age chart and optional named scenarios. See [doc/plans/retirement.md](doc/plans/retirement.md).
 - [x] **Asset analysis** — Fundamentals, fair value, a Buffett-style checklist and five-year trends for the market-asset watchlist. Cached and manually refreshed to respect the provider's rate limits. See [doc/plans/asset_analysis.md](doc/plans/asset_analysis.md).
-- [x] **Screener** — Import a named ticker universe, sync it in the background, and explore it with text, range and category filters, universe-relative k-means bands and layered sort. See [doc/plans/screener.md](doc/plans/screener.md).
+- [x] **Screener** — Import and manage named ticker lists, sync them in the background, and explore it with text, range and category filters, list-relative k-means bands and layered sort. See [doc/plans/screener.md](doc/plans/screener.md).
 
 ## 🔧 Operations
 
