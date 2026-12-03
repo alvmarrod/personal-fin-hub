@@ -51,6 +51,9 @@ export const DEFAULT_COLUMNS = [
 
 const FIELDS_BY_KEY = Object.fromEntries(SCREENER_FIELDS.map((field) => [field.key, field]));
 
+export const SCREENER_STATE_VERSION = 2;
+export const SCREENER_STATE_V2_COLUMNS = ['quality', 'trends'];
+
 const RECOMMENDATION_ORDER = ['strong_sell', 'sell', 'hold', 'buy', 'strong_buy'];
 const TREND_ORDER = ['declining', 'deteriorating', 'volatile', 'mixed', 'stable', 'growing', 'improving'];
 

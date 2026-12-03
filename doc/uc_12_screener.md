@@ -1,6 +1,6 @@
 # Tier 12 — Screener
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
 
 Broad, exploratory screening of a user-imported ticker universe. The watchlist
 deep dive is in [uc_11_asset_analysis.md](uc_11_asset_analysis.md); the design
@@ -11,7 +11,7 @@ record is [plans/screener.md](plans/screener.md).
 
 ## UC-67: Import a universe
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
 
 **Trigger**: The user opens `/screener` and clicks *Import tickers*.
 
@@ -47,7 +47,7 @@ From the universe block header, the user enters one ticker and clicks *Add*.
 
 ## UC-68: Sync a universe
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
 
 **Trigger**: The user clicks *Refresh data*, or the weekly scheduler job runs.
 
@@ -75,7 +75,7 @@ From the universe block header, the user enters one ticker and clicks *Add*.
 
 ## UC-69: Filter and rank the rows
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
 
 **Trigger**: The user types in the search box, opens *Filters*, or adds a sort
 layer.
@@ -109,7 +109,7 @@ layer.
 
 ## UC-70: Inspect one symbol
 
-**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: ✅ implemented (BE 0.41.0 / FE 0.48.1).
 
 **Trigger**: The user clicks a table row or its chevron.
 

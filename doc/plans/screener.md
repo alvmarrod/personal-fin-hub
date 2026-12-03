@@ -1,6 +1,6 @@
 # Plan — Screener
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: implemented (BE 0.41.0 / FE 0.48.1).
 **Source**: `backend/services/screener_svc.py`, `backend/routes/screener.py`,
 `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`.
@@ -155,7 +155,8 @@ This reproduces the spreadsheet workflow: *prioritize green ROE, then sort by
 margin of safety*.
 
 Filters, sort layers and visible columns are saved per universe in
-`localStorage`.
+`localStorage`, with a state version. A new default column migrates existing
+saved screens once; column choices made after the migration are respected.
 
 ## API
 
