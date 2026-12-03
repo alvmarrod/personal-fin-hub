@@ -56,7 +56,7 @@ export const SCREENER_STATE_V2_COLUMNS = ['quality', 'trends'];
 
 const RECOMMENDATION_ORDER = ['strong_sell', 'sell', 'none', 'hold', 'buy', 'strong_buy'];
 const RECOMMENDATION_ALIASES = { outperform: 'buy', underperform: 'sell' };
-const TREND_ORDER = ['declining', 'deteriorating', 'volatile', 'mixed', 'stable', 'growing', 'improving'];
+const TREND_ORDER = ['deteriorating', 'mixed', 'stable', 'growing'];
 
 function numericValues(rows, key) {
   return rows

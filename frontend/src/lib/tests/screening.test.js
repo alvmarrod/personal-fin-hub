@@ -172,19 +172,21 @@ describe('screening sort', () => {
     expect(worst.map((row) => row.market_code)).toEqual(['A', 'B', 'I', 'C', 'D', 'E', 'F', 'G', 'H']);
   });
 
-  it('orders trends best first and keeps missing values last', () => {
+  it('orders overall trends best first and keeps insufficient last', () => {
     const trendRows = [
-      { market_code: 'A', trend: 'declining' },
-      { market_code: 'B', trend: 'stable' },
-      { market_code: 'C', trend: 'growing' },
-      { market_code: 'D', trend: null },
+      { market_code: 'A', trend: 'deteriorating' },
+      { market_code: 'B', trend: 'mixed' },
+      { market_code: 'C', trend: 'stable' },
+      { market_code: 'D', trend: 'growing' },
+      { market_code: 'E', trend: 'insufficient' },
+      { market_code: 'F', trend: null },
     ];
 
     const best = sortRows(trendRows, [{ field: 'trend', mode: 'category', dir: 'desc' }], fields, {});
-    expect(best.map((row) => row.market_code)).toEqual(['C', 'B', 'A', 'D']);
+    expect(best.map((row) => row.market_code)).toEqual(['D', 'C', 'B', 'A', 'E', 'F']);
 
     const worst = sortRows(trendRows, [{ field: 'trend', mode: 'category', dir: 'asc' }], fields, {});
-    expect(worst.map((row) => row.market_code)).toEqual(['A', 'B', 'C', 'D']);
+    expect(worst.map((row) => row.market_code)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
   });
 
   it('maps category directions to labels and layers', () => {

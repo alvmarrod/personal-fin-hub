@@ -8,6 +8,7 @@ All notable changes to the frontend service.
 
 - **Screener category sort**: Trend and Recommendation show only Best first / Worst first, and the label now matches the actual direction. Previously "High to low" was silently converted to category order and labeled "Worst first" while sorting best first.
 - **Recommendation order**: Strong Buy > Buy > Hold > None > Sell > Strong Sell. Missing, empty and literal `none` values count as None; `outperform`/`underperform` map to Buy/Sell.
+- **Overall trend order**: the Trends sort is Growing > Stable > Mixed > Deteriorating > Insufficient, with insufficient last. The overall trend filter lists only those five values; the metric-level improving/volatile/declining stay on the five bars.
 
 ## [0.48.1] — 2026-12-03
 

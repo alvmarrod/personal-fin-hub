@@ -151,9 +151,12 @@ A row with a missing value is excluded when a numeric filter is active.
 - **category**: best first or worst first (recommendation, trend). Category
   fields show only these two directions. Recommendation order is Strong Buy >
   Buy > Hold > None > Sell > Strong Sell; missing, empty and `none` count as
-  None.
+  None. Overall trend order is Growing > Stable > Mixed > Deteriorating >
+  Insufficient, with insufficient last; the overall filter lists only those
+  five values.
 
-Layers apply in order, with a stable ticker tie-break. Nulls always sort last.
+Layers apply in order, with a stable ticker tie-break. Nulls sort last, except
+the ranked recommendation None.
 This reproduces the spreadsheet workflow: *prioritize green ROE, then sort by
 margin of safety*.
 

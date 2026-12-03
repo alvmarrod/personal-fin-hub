@@ -94,10 +94,14 @@ An ordered list of layers. Each layer has a field and a mode:
   fields do not offer numeric directions. Recommendation order is **Strong Buy
   > Buy > Hold > None > Sell > Strong Sell**; missing, empty and literal `none`
   count as None, and `outperform`/`underperform` map to Buy/Sell.
+- **Overall trend order**: Growing > Stable > Mixed > Deteriorating >
+  Insufficient, with insufficient last. The overall trend filter lists only
+  those five values; the metric-level improving/volatile/declining remain on
+  the five bars and are not overall trend options.
 
 Layers can be added, moved up/down and removed. The first layer is the primary
-sort; later layers break ties. Ticker is the final tie-break. Nulls always sort
-last.
+sort; later layers break ties. Ticker is the final tie-break. Nulls sort last,
+except the ranked recommendation None.
 
 ## Table
 

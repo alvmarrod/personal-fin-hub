@@ -24,7 +24,7 @@
 
   const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$/;
   const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'none', 'sell', 'strong_sell'];
-  const TREND_OPTIONS = ['growing', 'improving', 'stable', 'mixed', 'volatile', 'declining', 'deteriorating', 'insufficient'];
+  const TREND_OPTIONS = ['growing', 'stable', 'mixed', 'deteriorating', 'insufficient'];
   const REC_KEYS = {
     strong_buy: 'screener.rec.strongBuy',
     buy: 'screener.rec.buy',

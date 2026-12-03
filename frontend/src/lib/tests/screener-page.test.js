@@ -268,6 +268,23 @@ describe('Screener page', () => {
     await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith('S&P 500'));
   });
 
+  it('limits the overall trend filter to the overall values', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Quality filters' }));
+    const trend = screen.getByLabelText('Trend');
+
+    expect([...trend.options].map((option) => option.textContent)).toEqual([
+      'Any',
+      'Growing',
+      'Stable',
+      'Mixed',
+      'Deteriorating',
+      'Insufficient',
+    ]);
+  });
+
   it('uses category labels when sorting by trend', async () => {
     const { container } = render(Page);
     await screen.findByText('AAPL');

@@ -98,6 +98,8 @@ layer.
 - A criterion filter excludes rows where the criterion is unknown.
 - Recommendation sorts Strong Buy > Buy > Hold > None > Sell > Strong Sell;
   missing, empty and `none` values count as None.
+- Overall trend sorts Growing > Stable > Mixed > Deteriorating > Insufficient;
+  the trend filter lists only those five values.
 - Nulls sort last in every direction, except the recommendation None rank.
 - Filters, sort layers and visible columns are saved per universe in the
   browser.
