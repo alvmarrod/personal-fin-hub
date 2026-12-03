@@ -385,7 +385,7 @@ class TestInitScheduler(unittest.TestCase):
             patch.object(Config, "market_api_rate_sync_hour_utc", new_callable=PropertyMock, return_value=None),
             # Same for the twice-daily macro data source sync cron.
             patch.object(Config, "macro_sync_hours_utc", new_callable=PropertyMock, return_value=[]),
-            # Same for the weekly screener universe sync.
+            # Same for the weekly screener list sync.
             patch.object(Config, "screener_sync_weekday", new_callable=PropertyMock, return_value=None),
         ]
         for p in self.patchers:

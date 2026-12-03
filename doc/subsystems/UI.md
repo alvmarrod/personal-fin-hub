@@ -310,7 +310,7 @@ Income categories (`salary`, `other`, `dividends`, `interest`, `cashback`) rende
 | `/performance` | Performance | Phase 7 |
 | `/strategy` | Investment strategy (timeline, current drift) | Strategy |
 | `/asset-analysis` | Asset analysis (fundamentals, valuation, trends) | Asset analysis |
-| `/screener` | Screener (imported universe, filters, layered sort) | Screener |
+| `/screener` | Screener (imported lists, filters, layered sort) | Screener |
 | `/debt` | Debt (payable and receivable) | Debt |
 | `/investment-market-cycle` | Investment Market Cycle | Market Cycle |
 | `/retirement` | Retirement simulation | Retirement |
@@ -445,7 +445,7 @@ Full per-view specifications live in `doc/subsystems/views/`, one file per view:
 | [views/performance.md](views/performance.md) | Performance (`/performance`) — P&L cards, currency selector, sortable gains table |
 | [views/strategy.md](views/strategy.md) | Investment strategy (`/strategy`) — target-set timeline, editor, current drift |
 | [views/asset_analysis.md](views/asset_analysis.md) | Asset analysis (`/asset-analysis`) — watchlist table, fundamentals, fair value, checklist and five-year trends |
-| [views/screener.md](views/screener.md) | Screener (`/screener`) — imported universe, k-means bands, filters and layered sort |
+| [views/screener.md](views/screener.md) | Screener (`/screener`) — imported lists, k-means bands, filters and layered sort |
 | [views/debt.md](views/debt.md) | Debt (`/debt`) — payable and receivable debts, rates, payments, plan, settlement |
 | [views/investment_market_cycle.md](views/investment_market_cycle.md) | Investment Market Cycle (`/investment-market-cycle`) — circular state-machine diagram, scope selector, metric panel, entry signals |
 | [views/retirement.md](views/retirement.md) | Retirement (`/retirement`) — four-mode simulator, balance chart, saved scenarios |

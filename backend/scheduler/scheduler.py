@@ -605,11 +605,11 @@ def _register_macro_sync_job(sched: BackgroundScheduler) -> None:
 
 
 def _run_screener_sync() -> None:
-    """Refresh every imported screener universe."""
-    from services.screener_svc import sync_all_universes
+    """Refresh every imported screener list."""
+    from services.screener_svc import sync_all_lists
 
     try:
-        sync_all_universes()
+        sync_all_lists()
         logger.info("Screener sync (cron) finished")
     except Exception:
         logger.exception("Screener sync (cron) failed")
@@ -626,7 +626,7 @@ def _register_screener_sync_job(sched: BackgroundScheduler) -> None:
         _run_screener_sync,
         trigger=CronTrigger(day_of_week=weekday, hour=hour, minute=0, timezone="UTC"),
         id="screener_sync",
-        name="Screener universe sync",
+        name="Screener list sync",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

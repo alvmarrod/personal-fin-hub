@@ -22,9 +22,9 @@ class TestMigrationRunner(unittest.TestCase):
 
         _run_migrations(self.conn)
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 37)
+        self.assertEqual(len(applied), 38)
         self.assertEqual(applied[0], "001_purchase_date")
-        self.assertEqual(applied[-1], "037_screener_universe")
+        self.assertEqual(applied[-1], "038_screener_lists")
 
     def test_bootstrap_is_idempotent(self):
         from db.connection import _run_migrations
@@ -32,14 +32,14 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
         _run_migrations(self.conn)
         count = self.conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(count, 37)
+        self.assertEqual(count, 38)
 
     def test_run_migrations_reports_applied_versions(self):
         from db.connection import _run_migrations
 
         applied = _run_migrations(self.conn)
-        self.assertEqual(len(applied), 37)
-        self.assertEqual(applied[-1], "037_screener_universe")
+        self.assertEqual(len(applied), 38)
+        self.assertEqual(applied[-1], "038_screener_lists")
 
         applied_again = _run_migrations(self.conn)
         self.assertEqual(applied_again, [])
@@ -64,8 +64,8 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
 
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 37)
-        self.assertEqual(applied[-1], "037_screener_universe")
+        self.assertEqual(len(applied), 38)
+        self.assertEqual(applied[-1], "038_screener_lists")
 
     def test_020_converts_mixed_rows_during_bootstrap(self):
         from db.connection import _run_migrations
@@ -1984,7 +1984,86 @@ class TestScreenerUniverseMigration(unittest.TestCase):
         mod = import_module(self.MODULE)
         self.assertTrue(mod.verify(self.conn))
 
-    def test_one_row_per_universe_and_symbol(self):
-        self.conn.execute("INSERT INTO screener_symbols (universe, symbol) VALUES ('S&P 500', 'AAPL')")
+    def test_one_row_per_list_and_symbol(self):
+        self.conn.execute("INSERT INTO screener_lists (name, created_at) VALUES ('S&P 500', '2026-12-03')")
+        list_id = self.conn.execute("SELECT id FROM screener_lists WHERE name = 'S&P 500'").fetchone()[0]
+        self.conn.execute("INSERT INTO screener_symbols (list_id, symbol) VALUES (?, 'AAPL')", (list_id,))
         with self.assertRaises(sqlite3.IntegrityError):
-            self.conn.execute("INSERT INTO screener_symbols (universe, symbol) VALUES ('S&P 500', 'AAPL')")
+            self.conn.execute("INSERT INTO screener_symbols (list_id, symbol) VALUES (?, 'AAPL')", (list_id,))
+
+
+class TestScreenerListsMigration(unittest.TestCase):
+    """Migration 038: name-keyed universes to stable list IDs."""
+
+    MODULE = "db.migrations.038_screener_lists"
+
+    def setUp(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA_PATH.read_text())
+
+    def tearDown(self):
+        self.conn.close()
+
+    def test_verify_true_on_the_current_schema(self):
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        self.assertTrue(mod.verify(self.conn))
+
+    def test_migrates_existing_names_and_symbols(self):
+        self.conn.execute("DROP TABLE screener_symbols")
+        self.conn.execute("DROP TABLE screener_sync")
+        self.conn.execute("DROP TABLE screener_lists")
+        self.conn.executescript(
+            """
+            CREATE TABLE screener_symbols (
+                universe TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                fetched_at TEXT,
+                analysis TEXT,
+                PRIMARY KEY (universe, symbol)
+            );
+            CREATE TABLE screener_sync (
+                universe TEXT PRIMARY KEY,
+                status TEXT NOT NULL DEFAULT 'idle',
+                total INTEGER NOT NULL DEFAULT 0,
+                done INTEGER NOT NULL DEFAULT 0,
+                failed INTEGER NOT NULL DEFAULT 0,
+                started_at TEXT,
+                finished_at TEXT,
+                message TEXT
+            );
+            """
+        )
+        self.conn.execute("INSERT INTO screener_symbols (universe, symbol) VALUES ('S&P 500', 'AAPL')")
+        self.conn.execute("INSERT INTO screener_symbols (universe, symbol) VALUES ('TOPIX', '7203.T')")
+        self.conn.execute(
+            "INSERT INTO screener_sync (universe, status, total, done, failed) VALUES ('S&P 500', 'done', 1, 1, 0)"
+        )
+
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        mod.up(self.conn)
+
+        self.assertTrue(mod.verify(self.conn))
+        lists = {row["name"]: row["id"] for row in self.conn.execute("SELECT id, name FROM screener_lists")}
+        self.assertEqual(set(lists), {"S&P 500", "TOPIX"})
+        symbols = {
+            (row["list_id"], row["symbol"]) for row in self.conn.execute("SELECT list_id, symbol FROM screener_symbols")
+        }
+        self.assertEqual(symbols, {(lists["S&P 500"], "AAPL"), (lists["TOPIX"], "7203.T")})
+        sync = {
+            row["list_id"]: (row["status"], row["total"])
+            for row in self.conn.execute("SELECT list_id, status, total FROM screener_sync")
+        }
+        self.assertEqual(sync[lists["S&P 500"]], ("done", 1))
+        self.assertEqual(sync[lists["TOPIX"]], ("idle", 1))
+
+    def test_one_row_per_list_and_symbol(self):
+        self.conn.execute("INSERT INTO screener_lists (name, created_at) VALUES ('Test', '2026-12-03')")
+        list_id = self.conn.execute("SELECT id FROM screener_lists WHERE name = 'Test'").fetchone()[0]
+        self.conn.execute("INSERT INTO screener_symbols (list_id, symbol) VALUES (?, 'AAPL')", (list_id,))
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.conn.execute("INSERT INTO screener_symbols (list_id, symbol) VALUES (?, 'AAPL')", (list_id,))

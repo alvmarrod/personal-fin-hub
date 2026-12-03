@@ -1,6 +1,6 @@
 # View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: implemented (BE 0.42.0 / FE 0.49.0).
 **Source**: `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`,
 `frontend/src/lib/api/screener.js`.
@@ -8,7 +8,7 @@
 
 ## Purpose
 
-Exploratory screening of a broad, user-imported ticker universe. This is not
+Exploratory screening of a broad, user-imported ticker list. This is not
 the watchlist deep dive; that view lives at `/asset-analysis`.
 
 ## Layout
@@ -17,8 +17,8 @@ the watchlist deep dive; that view lives at `/asset-analysis`.
 Screener
 
 ┌ S&P 500 ───────────────────────────────────────────────────────┐
-│ Universe · 120 of 500 rows · Last sync 2026-12-03 12:00         │
-│ [Switch universe v] [Add ticker ___] [Add] [Import] [Refresh]   │
+│ List · 120 of 500 rows · Last sync 2026-12-03 12:00         │
+│ [Switch list v] [Add ticker ___] [Add] [Manage lists] [Refresh] │
 ├─────────────────────────────────────────────────────────────────┤
 │ Search... [Filters] [Quality filters] [Sort] [Columns]          │
 │                                                                 │
@@ -37,31 +37,36 @@ Screener
 
 | State | Behavior |
 |---|---|
-| Loading | Spinner while the universe list and rows load. |
-| No universes | Empty state with the Import action. |
-| Universe with no symbols | Empty state inside the universe block; Add ticker and Import stay available. |
+| Loading | Spinner while the lists and rows load. |
+| No lists | Empty state with the Manage lists action. |
+| List with no symbols | Empty state inside the list block; Add ticker and Manage lists stay available. |
 | Load error | Error card with Retry. |
 | Sync running | Status line with `done / total`; the page polls every 3 seconds. |
 | Sync failed | The status message shows the last error; stored rows stay visible. |
 | Stale rows | A badge on the ticker cell when the row is older than 7 days. |
 
-## Universe block
+## List block
 
-The table and its universe are one visible block.
+The table and its list are one visible block.
 
-- **Title**: the selected universe name, with an eyebrow label and the row
+- **Title**: the selected list name, with an eyebrow label and the row
   count, last sync and sync progress.
-- **Switch universe**: changes the selected list.
-- **Add ticker**: adds one ticker to the current universe and starts the sync.
-- **Import tickers**: opens the import panel.
-- **Refresh data**: starts a background sync for the current universe.
+- **Switch list**: changes the selected list.
+- **Add ticker**: adds one ticker to the current list and starts the sync.
+- **Manage lists**: opens the list management modal.
+- **Refresh data**: starts a background sync for the current list.
 
-## Import panel
+## Manage lists modal
 
-- Universe name.
-- Ticker textarea: one per line or comma-separated; `#` starts a comment.
-- Replace toggle.
-- Import, Cancel and Delete universe.
+Two panes:
+
+- **Lists**: select a list; create an empty list; rename it; delete it.
+- **Tickers**: search; select all; clear the selection; remove selected;
+  remove one ticker; bulk-add a textarea (one per line or comma-separated,
+  `#` starts a comment).
+
+A list is addressed by its stable ID, so renaming does not move its symbols or
+cached analyses. The old Import panel is gone.
 
 ## Toolbar
 
@@ -71,7 +76,9 @@ The table and its universe are one visible block.
 - **Sort** opens the layer panel.
 - **Quality filters** opens the criteria and trend filter panel.
 - **Columns** opens the column picker.
-- The row count is in the universe block header.
+- The row count is in the list block header.
+- Header sort cycles: first click sorts, second toggles, third removes the
+  simple column sort. Band layers added in the sort panel are separate.
 
 ## Filter row
 
@@ -86,7 +93,7 @@ A row with a missing value is excluded when its numeric filter is active.
 ## Quality filters
 
 A panel with each of the eight criteria as `Any / Pass / Fail`, plus the overall
-trend. The filters are combined with the metric filters and saved per universe.
+trend. The filters are combined with the metric filters and saved per list.
 
 ## Sort panel
 
@@ -124,20 +131,20 @@ except the ranked recommendation None.
 - The column picker adds the rest: price, market cap, beta, ROIC, net margin,
   earnings growth, FCF margin, dividend yield, forward P/E, fair value, margin
   of safety, checklist score and trend.
-- Colored numeric cells use the universe-relative bands; the header tooltip
+- Colored numeric cells use the list-relative bands; the header tooltip
   shows the cut points.
 - Recommendation and trend render as badges.
 - Row click or the chevron expands the full analysis inline; multiple rows can
   stay open.
 - The detail is fetched on first expansion and cached per symbol. It shows the
   checklist, trends, fair value and fundamentals.
-- The expanded Refresh action starts a universe refresh.
+- The expanded Refresh action starts a list refresh.
 
 ## Bands
 
 See `doc/calculations/finance.md` §20.
 
-- 1D k-means, `k = 3`, over the whole universe, before filters.
+- 1D k-means, `k = 3`, over the whole list, before filters.
 - Green/yellow/red by the column's direction.
 - 1-year price growth is sign-colored: green above 0, red below 0.
 - Recommendation and trend use fixed categories.
@@ -145,7 +152,7 @@ See `doc/calculations/finance.md` §20.
 
 ## Persistence
 
-Per universe, in `localStorage` under `screener:{universe}`:
+Per list, in `localStorage` under `screener:list:{id}`:
 
 - a state version;
 - filters, including the quality criteria and trend;
@@ -154,21 +161,27 @@ Per universe, in `localStorage` under `screener:{universe}`:
 
 The state carries a version. When a new default column is added, existing saved
 screens are migrated once; intentional column choices made after the migration
-are respected.
+are respected. The old name-keyed `screener:{name}` state is copied to the new
+ID key on first load.
 
-The universe name itself is not persisted; the first universe loads on open.
+The list name itself is not persisted; the first list loads on open.
 
 ## API
 
 | Method | Path |
 |---|---|
-| GET | `/screener/universes` |
-| POST | `/screener/universes/{universe}/symbols` |
-| DELETE | `/screener/universes/{universe}` |
-| GET | `/screener/universes/{universe}` |
-| GET | `/screener/universes/{universe}/symbols/{symbol}` |
-| POST | `/screener/universes/{universe}/sync` |
-| GET | `/screener/universes/{universe}/sync` |
+| GET | `/screener/lists` |
+| POST | `/screener/lists` |
+| PATCH | `/screener/lists/{id}` |
+| DELETE | `/screener/lists/{id}` |
+| GET | `/screener/lists/{id}/symbols` |
+| POST | `/screener/lists/{id}/symbols` |
+| POST | `/screener/lists/{id}/symbols/remove` |
+| DELETE | `/screener/lists/{id}/symbols/{symbol}` |
+| GET | `/screener/lists/{id}` |
+| GET | `/screener/lists/{id}/symbols/{symbol}` |
+| POST | `/screener/lists/{id}/sync` |
+| GET | `/screener/lists/{id}/sync` |
 
 ## Currency and performance
 

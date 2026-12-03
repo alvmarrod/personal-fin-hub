@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/svelte';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/svelte';
 import { setLocale } from '$lib/i18n/index.svelte';
 import { setNumberFormat } from '$lib/preferences/numberFormat.svelte';
 import Page from '../../routes/screener/+page.svelte';
@@ -7,11 +7,16 @@ import { SCREENER_STATE_VERSION } from '$lib/utils/screening.js';
 
 const { screenerMock } = vi.hoisted(() => ({
   screenerMock: {
-    universes: vi.fn(),
+    lists: vi.fn(),
+    createList: vi.fn(),
+    renameList: vi.fn(),
+    deleteList: vi.fn(),
+    symbols: vi.fn(),
+    addSymbols: vi.fn(),
+    removeSymbol: vi.fn(),
+    removeSymbols: vi.fn(),
     rows: vi.fn(),
     detail: vi.fn(),
-    importSymbols: vi.fn(),
-    removeUniverse: vi.fn(),
     startSync: vi.fn(),
     status: vi.fn(),
   },
@@ -19,8 +24,8 @@ const { screenerMock } = vi.hoisted(() => ({
 
 vi.mock('$lib/api/screener.js', () => ({ screenerApi: screenerMock }));
 
-const UNIVERSES = [
-  { universe: 'S&P 500', total: 3, synced: 3, status: 'done', done: 3, failed: 0 },
+const LISTS = [
+  { id: 1, name: 'S&P 500', total: 3, synced: 3, status: 'done', done: 3, failed: 0 },
 ];
 
 function criteria(roePass) {
@@ -37,7 +42,8 @@ function criteria(roePass) {
 }
 
 const ROWS = {
-  universe: 'S&P 500',
+  list_id: 1,
+  list_name: 'S&P 500',
   as_of: '2026-12-01T12:00:00+00:00',
   total: 3,
   synced: 3,
@@ -137,6 +143,15 @@ const ROWS = {
     },
   ],
 };
+const SYMBOLS = {
+  list_id: 1,
+  symbols: [
+    { symbol: 'AAPL', name: 'Apple Inc.', sector: 'Technology', fetched_at: '2026-12-01T12:00:00+00:00', stale: false, has_analysis: true },
+    { symbol: 'MSFT', name: 'Microsoft Corp.', sector: 'Technology', fetched_at: '2026-12-01T12:00:00+00:00', stale: false, has_analysis: true },
+    { symbol: 'JPM', name: 'JPMorgan Chase', sector: 'Financials', fetched_at: '2026-12-01T12:00:00+00:00', stale: false, has_analysis: true },
+  ],
+};
+
 const DETAIL = {
   market_code: 'AAPL',
   ticker: 'AAPL',
@@ -178,17 +193,23 @@ describe('Screener page', () => {
     localStorage.clear();
     setLocale('en-US');
     setNumberFormat('dot-comma');
-    screenerMock.universes.mockResolvedValue(UNIVERSES);
+    screenerMock.lists.mockResolvedValue(LISTS);
     screenerMock.rows.mockResolvedValue(ROWS);
-    screenerMock.status.mockResolvedValue(UNIVERSES[0]);
+    screenerMock.status.mockResolvedValue(LISTS[0]);
     screenerMock.detail.mockResolvedValue(DETAIL);
-    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 1, removed: 0, total: 4 });
-    screenerMock.startSync.mockResolvedValue({ ...UNIVERSES[0], running: true });
+    screenerMock.symbols.mockResolvedValue(SYMBOLS);
+    screenerMock.addSymbols.mockResolvedValue({ list_id: 1, added: 1, removed: 0, total: 4 });
+    screenerMock.createList.mockResolvedValue({ id: 2, name: 'New', total: 0, synced: 0, status: 'idle' });
+    screenerMock.renameList.mockResolvedValue({ ...LISTS[0], name: 'US large caps' });
+    screenerMock.deleteList.mockResolvedValue(null);
+    screenerMock.removeSymbol.mockResolvedValue({ list_id: 1, added: 0, removed: 1, total: 2 });
+    screenerMock.removeSymbols.mockResolvedValue({ list_id: 1, added: 0, removed: 1, total: 2 });
+    screenerMock.startSync.mockResolvedValue({ ...LISTS[0], running: true });
   });
 
   afterEach(cleanup);
 
-  it('renders the universe rows and the clustered bands', async () => {
+  it('renders the list rows and the clustered bands', async () => {
     const { container } = render(Page);
 
     expect(await screen.findByText('AAPL')).toBeTruthy();
@@ -214,15 +235,16 @@ describe('Screener page', () => {
     expect(screen.getByText('Quality')).toBeTruthy();
     expect(screen.getByText('Trends')).toBeTruthy();
     await waitFor(() => {
-      const saved = JSON.parse(localStorage.getItem('screener:S&P 500'));
+      const saved = JSON.parse(localStorage.getItem('screener:list:1'));
       expect(saved.version).toBe(SCREENER_STATE_VERSION);
       expect(saved.visible).toEqual(expect.arrayContaining(['quality', 'trends']));
     });
+    expect(localStorage.getItem('screener:S&P 500')).toBeNull();
   });
 
   it('respects a versioned screen with the rails hidden', async () => {
     localStorage.setItem(
-      'screener:S&P 500',
+      'screener:list:1',
       JSON.stringify({
         version: SCREENER_STATE_VERSION,
         filters: { text: '', ranges: {}, categories: {} },
@@ -238,12 +260,12 @@ describe('Screener page', () => {
     expect(screen.queryByText('Trends')).toBeNull();
   });
 
-  it('renders the universe block and the new column labels', async () => {
+  it('renders the list block and the new column labels', async () => {
     render(Page);
     await screen.findByText('AAPL');
 
     expect(screen.getByRole('heading', { name: 'S&P 500' })).toBeTruthy();
-    expect(screen.getByText('Switch universe')).toBeTruthy();
+    expect(screen.getByText('Switch list')).toBeTruthy();
     expect(screen.getByText('1y')).toBeTruthy();
     expect(screen.getByText('Revenue')).toBeTruthy();
     expect(screen.getAllByText('Technology')).toHaveLength(2);
@@ -257,8 +279,7 @@ describe('Screener page', () => {
     expect(screen.queryByText('Sector')).toBeNull();
   });
 
-  it('quick-adds a ticker to the current universe', async () => {
-    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 1, removed: 0, total: 4 });
+  it('quick-adds a ticker to the current list', async () => {
     render(Page);
     await screen.findByText('AAPL');
 
@@ -267,8 +288,8 @@ describe('Screener page', () => {
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    await waitFor(() => expect(screenerMock.importSymbols).toHaveBeenCalledWith('S&P 500', 'NVDA', false));
-    await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith('S&P 500'));
+    await waitFor(() => expect(screenerMock.addSymbols).toHaveBeenCalledWith(1, 'NVDA'));
+    await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith(1));
   });
 
   it('limits the overall trend filter to the overall values', async () => {
@@ -302,8 +323,25 @@ describe('Screener page', () => {
     expect(container.querySelector('.sort-dir')?.textContent).toContain('Best first');
   });
 
+  it('cycles a column sort off on the third header click', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    const header = screen.getByRole('columnheader', { name: /ROE/ });
+    const button = within(header).getByRole('button');
+
+    await fireEvent.click(button);
+    expect(button.textContent).toContain('▼');
+
+    await fireEvent.click(button);
+    expect(button.textContent).toContain('▲');
+
+    await fireEvent.click(button);
+    expect(button.textContent).not.toMatch(/[▲▼]/);
+  });
+
   it('explains an existing ticker instead of adding it twice', async () => {
-    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 0, removed: 0, total: 3 });
+    screenerMock.addSymbols.mockResolvedValue({ list_id: 1, added: 0, removed: 0, total: 3 });
     render(Page);
     await screen.findByText('AAPL');
 
@@ -312,7 +350,7 @@ describe('Screener page', () => {
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    expect(await screen.findByText('Already in this universe.')).toBeTruthy();
+    expect(await screen.findByText('Already in this list.')).toBeTruthy();
   });
 
   it('rejects an invalid ticker without calling the API', async () => {
@@ -325,7 +363,7 @@ describe('Screener page', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(await screen.findByText('Not a valid ticker.')).toBeTruthy();
-    expect(screenerMock.importSymbols).not.toHaveBeenCalled();
+    expect(screenerMock.addSymbols).not.toHaveBeenCalled();
   });
 
   it('filters the rows by sector', async () => {
@@ -378,29 +416,80 @@ describe('Screener page', () => {
     render(Page);
     await fireEvent.click(await screen.findByText('AAPL'));
 
-    await waitFor(() => expect(screenerMock.detail).toHaveBeenCalledWith('S&P 500', 'AAPL'));
+    await waitFor(() => expect(screenerMock.detail).toHaveBeenCalledWith(1, 'AAPL'));
     expect(await screen.findByText('Buffett-style checklist')).toBeTruthy();
   });
 
-  it('imports a ticker list', async () => {
+  it('adds tickers through the manage lists modal', async () => {
     render(Page);
     await screen.findByText('AAPL');
 
-    await fireEvent.click(screen.getByRole('button', { name: 'Import tickers' }));
-    await fireEvent.input(screen.getByPlaceholderText('S&P 500'), { target: { value: 'S&P 500' } });
-    await fireEvent.input(screen.getByPlaceholderText(/AAPL/), {
+    await fireEvent.click(screen.getByRole('button', { name: 'Manage lists' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('heading', { name: 'S&P 500' });
+    await fireEvent.input(within(dialog).getByPlaceholderText(/AAPL/), {
       target: { value: 'NVDA' },
     });
-    await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Add tickers' }));
 
-    await waitFor(() => expect(screenerMock.importSymbols).toHaveBeenCalledWith('S&P 500', 'NVDA', false));
+    await waitFor(() => expect(screenerMock.addSymbols).toHaveBeenCalledWith(1, 'NVDA'));
   });
 
-  it('shows the empty state when there are no universes', async () => {
-    screenerMock.universes.mockResolvedValue([]);
+  it('removes tickers through the manage lists modal', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Manage lists' }));
+    const dialog = await screen.findByRole('dialog');
+    const checkboxes = await within(dialog).findAllByRole('checkbox');
+
+    await fireEvent.click(checkboxes[0]);
+    await fireEvent.click(within(dialog).getByRole('button', { name: /Remove selected/ }));
+
+    await waitFor(() => expect(screenerMock.removeSymbols).toHaveBeenCalledWith(1, ['AAPL']));
+  });
+
+  it('renames and creates lists through the modal', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Manage lists' }));
+    const dialog = await screen.findByRole('dialog');
+
+    const nameInput = await within(dialog).findByDisplayValue('S&P 500');
+    await fireEvent.input(nameInput, {
+      target: { value: 'US large caps' },
+    });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    await waitFor(() => expect(screenerMock.renameList).toHaveBeenCalledWith(1, 'US large caps'));
+
+    const newListInput = await within(dialog).findByPlaceholderText(/List name/);
+    await fireEvent.input(newListInput, {
+      target: { value: 'New list' },
+    });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'New list' }));
+    await waitFor(() => expect(screenerMock.createList).toHaveBeenCalledWith('New list'));
+  });
+
+  it('deletes a list after confirmation', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Manage lists' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete list' }));
+
+    await waitFor(() => expect(screenerMock.deleteList).toHaveBeenCalledWith(1));
+    confirm.mockRestore();
+  });
+
+  it('shows the empty state when there are no lists', async () => {
+    screenerMock.lists.mockResolvedValue([]);
 
     render(Page);
 
-    expect(await screen.findByText('No universes yet')).toBeTruthy();
+    expect(await screen.findByText('No lists yet')).toBeTruthy();
   });
 });

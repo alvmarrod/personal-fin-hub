@@ -524,8 +524,10 @@ reference example.
 | B28 | Screener tables, import, background sync and rows/detail API | B27 | ✅ |
 | B29 | `/screener` view, bands, filters, layered sort and i18n | B28 | ✅ |
 | B30 | Docs status, changelogs, version bump and full suites | B29 | ✅ |
+| B31 | Analysis rails and inline detail | B30 | ✅ |
+| B32 | Lists with stable IDs, management modal and header sort cycle | B31 | ✅ |
 
-Critical path: **B27 → B28 → B29 → B30**.
+Critical path: **B27 → B28 → B29 → B30 → B31 → B32**.
 
 ### B27 · Design Docs
 
@@ -583,3 +585,17 @@ Critical path: **B27 → B28 → B29 → B30**.
 - Quality and Trends rails, quality filters, and inline expanded detail.
 - Shared `StockAnalysisDetails` used by the screener and the Asset Analysis
   modal.
+
+### B32 · Lists with Stable IDs and Management
+
+**Status**: ✅ · **Depends on**: B31
+
+- `screener_lists` and `list_id` on `screener_symbols`/`screener_sync`
+  (migration `038_screener_lists`), preserving existing names, symbols,
+  analyses and sync state.
+- `/screener/lists` API: create, rename, delete, list symbols, add, remove one,
+  bulk remove and list-scoped sync.
+- Manage lists modal: lists pane plus ticker pane with search, select all,
+  remove selected, per-row remove and bulk add.
+- Saved browser state keyed by list ID, with the old name key migrated.
+- Header sort cycle: sort, toggle, remove.

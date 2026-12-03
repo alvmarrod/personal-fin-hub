@@ -2,6 +2,17 @@
 
 All notable changes to the frontend service.
 
+## [0.49.0] — 2026-12-03
+
+### Added
+
+- **Screener lists management**: a Manage lists modal with a list pane and a ticker pane: create, rename, delete, search, select all, remove selected, per-ticker remove and bulk add. The page selects lists by stable ID and migrates the old name-keyed saved screen to the new key.
+- **Header sort cycle**: the first header click sorts, the second toggles the direction and the third removes the simple column sort.
+
+### Changed
+
+- **Lists terminology**: the screener says List instead of Universe in the block title, switcher, empty states and filters. The old Import tickers panel is replaced by Manage lists.
+
 ## [0.48.2] — 2026-12-03
 
 ### Fixed

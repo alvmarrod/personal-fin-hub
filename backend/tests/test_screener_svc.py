@@ -105,12 +105,13 @@ class TestParseSymbols(unittest.TestCase):
         self.assertEqual(screener_svc.parse_symbols("!!!\n!!! ="), [])
 
 
-class TestScreenerReads(unittest.TestCase):
+class TestScreenerLists(unittest.TestCase):
     def setUp(self):
         self.db = _db()
         self.patcher = patch("services.screener_svc.get_db", return_value=self.db)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
+        self.list_id = screener_svc.create_list("S&P 500").id
 
     def tearDown(self):
         self.db.real_close()
@@ -123,41 +124,68 @@ class TestScreenerReads(unittest.TestCase):
             fetched_at="2026-12-01T12:00:00+00:00",
         )
         self.db.execute(
-            "INSERT INTO screener_symbols (universe, symbol, fetched_at, analysis) VALUES (?, ?, ?, ?)",
-            ("S&P 500", symbol, "2026-12-01T12:00:00+00:00", analysis.model_dump_json()),
+            "INSERT INTO screener_symbols (list_id, symbol, fetched_at, analysis) VALUES (?, ?, ?, ?)",
+            (self.list_id, symbol, "2026-12-01T12:00:00+00:00", analysis.model_dump_json()),
         )
         self.db.execute(
-            "INSERT INTO screener_sync (universe, status, total, done, failed) VALUES (?, 'done', 1, 1, 0)",
-            ("S&P 500",),
+            "UPDATE screener_sync SET status = 'done', total = 1, done = 1 WHERE list_id = ?",
+            (self.list_id,),
         )
         self.db.commit()
         return analysis
 
-    def test_import_adds_symbols_and_creates_the_sync_row(self):
-        result = screener_svc.import_symbols("S&P 500", "AAPL, MSFT")
+    def test_create_list_creates_an_empty_list_and_sync_row(self):
+        lists = screener_svc.list_lists()
 
-        self.assertEqual(result.universe, "S&P 500")
-        self.assertEqual(result.added, 2)
-        self.assertEqual(result.total, 2)
-        self.assertEqual(
-            [info.universe for info in screener_svc.list_universes()],
-            ["S&P 500"],
-        )
+        self.assertEqual(len(lists), 1)
+        self.assertEqual(lists[0].id, self.list_id)
+        self.assertEqual(lists[0].name, "S&P 500")
+        self.assertEqual(lists[0].total, 0)
+        self.assertEqual(lists[0].status, "idle")
 
-    def test_import_replace_removes_the_previous_list(self):
-        screener_svc.import_symbols("S&P 500", "AAPL, MSFT")
-        result = screener_svc.import_symbols("S&P 500", "NVDA", replace=True)
+    def test_rename_list_keeps_the_id(self):
+        renamed = screener_svc.rename_list(self.list_id, "US large caps")
 
-        self.assertEqual(result.added, 1)
-        self.assertEqual(result.removed, 2)
-        self.assertEqual(result.total, 1)
-        self.assertEqual([row.market_code for row in screener_svc.get_rows("S&P 500").rows], ["NVDA"])
+        self.assertEqual(renamed.id, self.list_id)
+        self.assertEqual(renamed.name, "US large caps")
+        self.assertEqual(screener_svc.list_lists()[0].name, "US large caps")
+
+    def test_duplicate_list_name_is_rejected(self):
+        with self.assertRaises(screener_svc.ScreenerError):
+            screener_svc.create_list("S&P 500")
+
+    def test_add_and_remove_symbols(self):
+        added = screener_svc.add_symbols(self.list_id, "AAPL, MSFT")
+        self.assertEqual(added.list_id, self.list_id)
+        self.assertEqual(added.added, 2)
+        self.assertEqual(added.total, 2)
+
+        removed = screener_svc.remove_symbols(self.list_id, ["MSFT"])
+        self.assertEqual(removed.removed, 1)
+        self.assertEqual(removed.total, 1)
+        self.assertEqual([row.market_code for row in screener_svc.get_rows(self.list_id).rows], ["AAPL"])
+
+    def test_list_symbols_reports_names_and_sync_state(self):
+        self._store()
+
+        response = screener_svc.list_symbols(self.list_id)
+
+        self.assertEqual(response.list_id, self.list_id)
+        self.assertEqual(len(response.symbols), 1)
+        symbol = response.symbols[0]
+        self.assertEqual(symbol.symbol, "AAPL")
+        self.assertEqual(symbol.name, "Test")
+        self.assertEqual(symbol.sector, "Technology")
+        self.assertTrue(symbol.has_analysis)
+        self.assertFalse(symbol.stale)
 
     def test_rows_are_flat_and_carry_the_analysis(self):
         self._store()
 
-        response = screener_svc.get_rows("S&P 500")
+        response = screener_svc.get_rows(self.list_id)
 
+        self.assertEqual(response.list_id, self.list_id)
+        self.assertEqual(response.list_name, "S&P 500")
         self.assertEqual(response.total, 1)
         self.assertEqual(response.synced, 1)
         row = response.rows[0]
@@ -193,7 +221,7 @@ class TestScreenerReads(unittest.TestCase):
     def test_detail_returns_the_stored_analysis(self):
         self._store()
 
-        detail = screener_svc.get_detail("S&P 500", "AAPL")
+        detail = screener_svc.get_detail(self.list_id, "AAPL")
 
         self.assertEqual(detail.market_code, "AAPL")
         self.assertEqual(detail.sector, "Technology")
@@ -204,15 +232,15 @@ class TestScreenerReads(unittest.TestCase):
     def test_detail_raises_when_symbol_is_missing(self):
         self._store()
         with self.assertRaises(screener_svc.ScreenerNotFound):
-            screener_svc.get_detail("S&P 500", "NOPE")
+            screener_svc.get_detail(self.list_id, "NOPE")
 
-    def test_delete_universe_removes_rows_and_status(self):
+    def test_delete_list_removes_rows_and_status(self):
         self._store()
-        screener_svc.delete_universe("S&P 500")
+        screener_svc.delete_list(self.list_id)
 
-        self.assertEqual(screener_svc.list_universes(), [])
+        self.assertEqual(screener_svc.list_lists(), [])
         with self.assertRaises(screener_svc.ScreenerNotFound):
-            screener_svc.status("S&P 500")
+            screener_svc.status(self.list_id)
 
 
 class TestScreenerSync(unittest.TestCase):
@@ -221,7 +249,8 @@ class TestScreenerSync(unittest.TestCase):
         self.patcher = patch("services.screener_svc.get_db", return_value=self.db)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
-        screener_svc.import_symbols("S&P 500", "AAPL, MSFT")
+        self.list_id = screener_svc.create_list("S&P 500").id
+        screener_svc.add_symbols(self.list_id, "AAPL, MSFT")
 
     def tearDown(self):
         self.db.real_close()
@@ -231,12 +260,13 @@ class TestScreenerSync(unittest.TestCase):
             patch("services.screener_svc.get_market_client", return_value=_Client(_payload())),
             patch("services.screener_svc.get_breaker", return_value=_Breaker()),
         ):
-            result = screener_svc.sync_universe("S&P 500", pace=0)
+            result = screener_svc.sync_list(self.list_id, pace=0)
 
+        self.assertEqual(result.list_id, self.list_id)
         self.assertEqual(result.status, "done")
         self.assertEqual(result.done, 2)
         self.assertEqual(result.failed, 0)
-        response = screener_svc.get_rows("S&P 500")
+        response = screener_svc.get_rows(self.list_id)
         self.assertEqual(response.synced, 2)
         self.assertTrue(all(row.fetched_at for row in response.rows))
         assert response.rows[0].price_growth_1y_pct is not None
@@ -253,13 +283,13 @@ class TestScreenerSync(unittest.TestCase):
             patch("services.screener_svc.get_market_client", return_value=_FailingClient(_payload())),
             patch("services.screener_svc.get_breaker", return_value=_Breaker()),
         ):
-            result = screener_svc.sync_universe("S&P 500", pace=0)
+            result = screener_svc.sync_list(self.list_id, pace=0)
 
         self.assertEqual(result.status, "error")
         self.assertEqual(result.done, 1)
         self.assertEqual(result.failed, 1)
         self.assertIn("boom", result.message)
-        rows = {row.market_code: row for row in screener_svc.get_rows("S&P 500").rows}
+        rows = {row.market_code: row for row in screener_svc.get_rows(self.list_id).rows}
         self.assertIsNotNone(rows["AAPL"].fetched_at)
         self.assertIsNone(rows["MSFT"].fetched_at)
 
@@ -268,8 +298,8 @@ class TestScreenerSync(unittest.TestCase):
             patch("services.screener_svc.get_market_client", return_value=_Client(_payload())),
             patch("services.screener_svc.get_breaker", return_value=_Breaker()),
         ):
-            screener_svc.sync_universe("S&P 500", pace=0)
-            result = screener_svc.sync_universe("S&P 500", pace=0)
+            screener_svc.sync_list(self.list_id, pace=0)
+            result = screener_svc.sync_list(self.list_id, pace=0)
 
         self.assertEqual(result.status, "done")
         self.assertEqual(result.done, 0)
@@ -284,7 +314,7 @@ class TestScreenerSync(unittest.TestCase):
             patch("services.screener_svc.get_market_client", return_value=_Client(_payload())),
             patch("services.screener_svc.get_breaker", return_value=_OpenBreaker()),
         ):
-            result = screener_svc.sync_universe("S&P 500", pace=0)
+            result = screener_svc.sync_list(self.list_id, pace=0)
 
         self.assertEqual(result.status, "error")
         self.assertIn("unavailable", result.message)
@@ -327,32 +357,54 @@ class TestScreenerRoutes(unittest.TestCase):
     def tearDown(self):
         self.db.real_close()
 
-    def test_import_and_read(self):
-        resp = self.client.post(
-            "/api/v1/screener/universes/S%26P%20500/symbols",
-            json={"symbols": "AAPL, MSFT"},
-        )
+    def test_create_add_and_read(self):
+        resp = self.client.post("/api/v1/screener/lists", json={"name": "S&P 500"})
+        self.assertEqual(resp.status_code, 200)
+        list_id = resp.json()["id"]
+
+        resp = self.client.post(f"/api/v1/screener/lists/{list_id}/symbols", json={"symbols": "AAPL, MSFT"})
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["added"], 2)
 
-        resp = self.client.get("/api/v1/screener/universes")
+        resp = self.client.get("/api/v1/screener/lists")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json()[0]["universe"], "S&P 500")
+        self.assertEqual(resp.json()[0]["name"], "S&P 500")
+        self.assertEqual(resp.json()[0]["total"], 2)
 
-    def test_missing_universe_is_404(self):
-        resp = self.client.get("/api/v1/screener/universes/NOPE")
-        self.assertEqual(resp.status_code, 404)
+    def test_rename_and_delete(self):
+        list_id = self.client.post("/api/v1/screener/lists", json={"name": "Old"}).json()["id"]
+        resp = self.client.patch(f"/api/v1/screener/lists/{list_id}", json={"name": "New"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["name"], "New")
+
+        resp = self.client.delete(f"/api/v1/screener/lists/{list_id}")
+        self.assertEqual(resp.status_code, 204)
+        self.assertEqual(self.client.get("/api/v1/screener/lists").json(), [])
+
+    def test_remove_one_and_many(self):
+        list_id = self.client.post("/api/v1/screener/lists", json={"name": "Test"}).json()["id"]
+        self.client.post(f"/api/v1/screener/lists/{list_id}/symbols", json={"symbols": "AAPL, MSFT, NVDA"})
+
+        resp = self.client.delete(f"/api/v1/screener/lists/{list_id}/symbols/MSFT")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["removed"], 1)
+
+        resp = self.client.post(
+            f"/api/v1/screener/lists/{list_id}/symbols/remove",
+            json={"symbols": ["AAPL"]},
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["removed"], 1)
+        self.assertEqual(resp.json()["total"], 1)
+
+    def test_missing_list_is_404(self):
+        self.assertEqual(self.client.get("/api/v1/screener/lists/999").status_code, 404)
+        self.assertEqual(self.client.post("/api/v1/screener/lists/999/sync").status_code, 404)
 
     def test_empty_import_is_400(self):
-        resp = self.client.post(
-            "/api/v1/screener/universes/Test/symbols",
-            json={"symbols": "!!!"},
-        )
+        list_id = self.client.post("/api/v1/screener/lists", json={"name": "Test"}).json()["id"]
+        resp = self.client.post(f"/api/v1/screener/lists/{list_id}/symbols", json={"symbols": "!!!"})
         self.assertEqual(resp.status_code, 400)
-
-    def test_sync_unknown_universe_is_404(self):
-        resp = self.client.post("/api/v1/screener/universes/NOPE/sync")
-        self.assertEqual(resp.status_code, 404)
 
 
 if __name__ == "__main__":

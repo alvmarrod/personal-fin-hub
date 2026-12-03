@@ -731,20 +731,9 @@ class AnalysisResponse(BaseModel):
     items: list[AnalysisItem] = []
 
 
-class ScreenerImportRequest(BaseModel):
-    symbols: str
-    replace: bool = False
-
-
-class ScreenerImportResult(BaseModel):
-    universe: str
-    added: int = 0
-    removed: int = 0
-    total: int = 0
-
-
-class ScreenerUniverseInfo(BaseModel):
-    universe: str
+class ScreenerListInfo(BaseModel):
+    id: int
+    name: str
     total: int = 0
     synced: int = 0
     status: str = "idle"
@@ -755,8 +744,46 @@ class ScreenerUniverseInfo(BaseModel):
     message: str | None = None
 
 
+class ScreenerListCreate(BaseModel):
+    name: str
+
+
+class ScreenerListRename(BaseModel):
+    name: str
+
+
+class ScreenerSymbolInfo(BaseModel):
+    symbol: str
+    name: str | None = None
+    sector: str | None = None
+    fetched_at: str | None = None
+    stale: bool = False
+    has_analysis: bool = False
+
+
+class ScreenerSymbolsResponse(BaseModel):
+    list_id: int
+    symbols: list[ScreenerSymbolInfo] = []
+
+
+class ScreenerImportRequest(BaseModel):
+    symbols: str
+
+
+class ScreenerRemoveRequest(BaseModel):
+    symbols: list[str]
+
+
+class ScreenerImportResult(BaseModel):
+    list_id: int
+    added: int = 0
+    removed: int = 0
+    total: int = 0
+
+
 class ScreenerSyncStatus(BaseModel):
-    universe: str
+    list_id: int
+    name: str | None = None
     status: str = "idle"
     total: int = 0
     done: int = 0
@@ -804,7 +831,8 @@ class ScreenerRow(BaseModel):
 
 
 class ScreenerRowsResponse(BaseModel):
-    universe: str
+    list_id: int
+    list_name: str | None = None
     as_of: str | None = None
     total: int = 0
     synced: int = 0

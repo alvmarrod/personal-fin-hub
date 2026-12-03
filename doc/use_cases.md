@@ -193,7 +193,7 @@ Covers all implemented and planned operations. Each use case describes:
 
 | UC | Title | Status |
 |----|-------|--------|
-| UC-67 | Import a universe | ✅ |
-| UC-68 | Sync a universe | ✅ |
+| UC-67 | Manage lists | ✅ |
+| UC-68 | Sync a list | ✅ |
 | UC-69 | Filter and rank the rows | ✅ |
 | UC-70 | Inspect one symbol | ✅ |

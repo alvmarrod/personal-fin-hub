@@ -1,6 +1,6 @@
 # Plan — Screener
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.2).
+**Status**: implemented (BE 0.42.0 / FE 0.49.0).
 **Source**: `backend/services/screener_svc.py`, `backend/routes/screener.py`,
 `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`.
@@ -9,10 +9,10 @@
 
 ## Purpose
 
-The screener is an exploratory view of a **broad, user-imported universe** (for
+The screener is an exploratory view of a **broad, user-imported list** (for
 example, the S&P 500). It is not the watchlist. The distinction:
 
-| View | Universe | Purpose |
+| View | List | Purpose |
 |---|---|---|
 | Asset Analysis (`/asset-analysis`) | The stock watchlist (`market_assets`) | Deep dive on a curated list |
 | Screener (`/screener`) | Imported ticker lists | Filter and rank many stocks |
@@ -20,12 +20,12 @@ example, the S&P 500). It is not the watchlist. The distinction:
 The watchlist is not polluted with index members. The screener has its own
 tables and its own sync.
 
-## Universe
+## List
 
-- The user imports a named list of tickers: one per line, or comma-separated.
+- The user creates a named list and adds tickers: one per line, or comma-separated.
 - Lines starting with `#` are comments. Duplicates are removed.
-- Multiple universes (`S&P 500`, `TOPIX`, `My 100`) share the same tables.
-- Import can add to a list or replace it.
+- Multiple lists (`S&P 500`, `TOPIX`, `My 100`) share the same tables.
+- The management modal creates, renames and deletes lists; it adds and removes tickers. There is no whole-list replace.
 - The provider has no index-constituent endpoint. The imported list is the
   source of membership; that stays outside the provider, as the asset-evaluation
   HLD already notes.
@@ -38,27 +38,34 @@ The screener uses the same `GET /symbol/{ticker}` payload as the asset analysis.
 - 500 symbols ≈ 17 minutes for the first sync. This runs in a background thread,
   never inside the request that starts it.
 - Cache freshness: 7 days. A refresh skips fresh rows unless `full=true`.
-- A single-flight guard prevents two syncs of the same universe.
+- A single-flight guard prevents two syncs of the same list.
 - Per-symbol failures do not stop the run; the old row is kept.
 - The existing circuit breaker stops the run when the provider is unavailable.
-- A weekly scheduler job refreshes every universe (`screener.sync_weekday`,
+- A weekly scheduler job refreshes every list (`screener.sync_weekday`,
   `screener.sync_hour_utc`).
 
 ## Storage
 
-Migration `037_screener_universe` adds two global tables:
+Migrations `037_screener_universe` and `038_screener_lists` add the list
+tables:
 
 ```sql
+CREATE TABLE screener_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE screener_symbols (
-    universe TEXT NOT NULL,
+    list_id INTEGER NOT NULL REFERENCES screener_lists(id) ON DELETE CASCADE,
     symbol TEXT NOT NULL,
     fetched_at TEXT,
     analysis TEXT,
-    PRIMARY KEY (universe, symbol)
+    PRIMARY KEY (list_id, symbol)
 );
 
 CREATE TABLE screener_sync (
-    universe TEXT PRIMARY KEY,
+    list_id INTEGER PRIMARY KEY REFERENCES screener_lists(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'idle',
     total INTEGER NOT NULL DEFAULT 0,
     done INTEGER NOT NULL DEFAULT 0,
@@ -69,6 +76,9 @@ CREATE TABLE screener_sync (
 );
 ```
 
+`038_screener_lists` converts existing name-keyed universes into list rows,
+re-links their symbols and sync state, and preserves the cached analyses.
+
 - `analysis` is the compact `StockAnalysis` JSON (about 5 KB per symbol). 500
   symbols are about 2.5 MB.
 - The sync reuses `analysis_svc.analyse_symbol`, so the screener and the
@@ -77,7 +87,7 @@ CREATE TABLE screener_sync (
   is discarded. The series is split-adjusted; the base point is the close
   closest to one year before the last point.
 - The price is the payload price at sync time. There is no live price for a
-  500-symbol universe.
+  500-symbol list.
 
 ## Fields
 
@@ -105,10 +115,10 @@ The `pegRatio` field endpoint is ignored: it returns a different value from
 
 ## Color bands
 
-Bands are **universe-relative**, not fixed thresholds. For every clustered
+Bands are **list-relative**, not fixed thresholds. For every clustered
 numeric column:
 
-1. Take the non-null values of the whole universe.
+1. Take the non-null values of the whole list.
 2. Sort them and run deterministic 1D k-means with `k = 3` (seeds at the
    quantiles).
 3. Sort the three centroids; the cut points are the midpoints between them.
@@ -129,7 +139,7 @@ Special modes:
 
 Nulls stay gray. Bands are computed once per load over all rows, **before**
 filters, so filtering never reshuffles the colors. The header tooltip shows the
-cut points. The bands move when the universe or its data changes.
+cut points. The bands move when the list or its data changes.
 
 The full definition and the k-means detail are in `doc/calculations/finance.md`
 §20.
@@ -161,7 +171,7 @@ the ranked recommendation None.
 This reproduces the spreadsheet workflow: *prioritize green ROE, then sort by
 margin of safety*.
 
-Filters, sort layers and visible columns are saved per universe in
+Filters, sort layers and visible columns are saved per list in
 `localStorage`, with a state version. A new default column migrates existing
 saved screens once; column choices made after the migration are respected.
 
@@ -169,13 +179,18 @@ saved screens once; column choices made after the migration are respected.
 
 | Method | Path | Use |
 |---|---|---|
-| GET | `/screener/universes` | Universe names, totals and sync state |
-| POST | `/screener/universes/{universe}/symbols` | Add or replace tickers (`{symbols, replace}`) |
-| DELETE | `/screener/universes/{universe}` | Delete the universe and its cache |
-| GET | `/screener/universes/{universe}` | Flat rows for the table |
-| GET | `/screener/universes/{universe}/symbols/{symbol}` | Full stored analysis |
-| POST | `/screener/universes/{universe}/sync` | Start a background refresh |
-| GET | `/screener/universes/{universe}/sync` | Poll progress |
+| GET | `/screener/lists` | List names, totals and sync state |
+| POST | `/screener/lists` | Create an empty list (`{name}`) |
+| PATCH | `/screener/lists/{id}` | Rename (`{name}`) |
+| DELETE | `/screener/lists/{id}` | Delete the list and its cache |
+| GET | `/screener/lists/{id}/symbols` | Lightweight ticker management |
+| POST | `/screener/lists/{id}/symbols` | Bulk add (`{symbols}`) |
+| DELETE | `/screener/lists/{id}/symbols/{symbol}` | Remove one |
+| POST | `/screener/lists/{id}/symbols/remove` | Remove many (`{symbols}`) |
+| GET | `/screener/lists/{id}` | Flat rows for the table |
+| GET | `/screener/lists/{id}/symbols/{symbol}` | Full stored analysis |
+| POST | `/screener/lists/{id}/sync` | Start a background refresh |
+| GET | `/screener/lists/{id}/sync` | Poll progress |
 
 The rows endpoint returns every row once. Filtering and sorting happen in the
 browser; at a few hundred rows this is instant and avoids a server-side filter
@@ -197,12 +212,13 @@ on the per-symbol endpoint and is fetched only when a row expands.
 One page, `/screener`, under **Investments**.
 
 - Page header: title and subtitle only.
-- Universe block: the selected universe name as the block title; row count,
-  last sync and sync progress; universe switcher, quick add, Import and
+- List block: the selected list name as the block title; row count,
+  last sync and sync progress; list switcher, quick add, Manage lists and
   Refresh.
 - Toolbar: search, Filters, Quality filters, Sort, Columns.
-- Import panel: universe name, ticker textarea, replace toggle.
-- Quick add: one ticker added to the current universe; the page reloads the
+- Manage lists modal: a lists pane (new, rename, delete) and a tickers pane
+  (search, select all, remove selected, per-row remove, bulk add).
+- Quick add: one ticker added to the current list; the page reloads the
   rows and starts the background sync, which fetches only the missing symbol.
 - Filter row under the header: min/max inputs, category selects and a sector
   select under the ticker search.
@@ -222,15 +238,15 @@ One page, `/screener`, under **Investments**.
 
 - No whole-market discovery or automatic index membership.
 - No server-side filtering or sorting.
-- No live prices for the universe; the sync-time price is shown.
-- No saved named screens (the per-universe browser state is enough for v1).
+- No live prices for the list; the sync-time price is shown.
+- No saved named screens (the per-list browser state is enough for v1).
 - No investment advice or recommendations generated by the app.
 
 ## Decisions
 
-1. **Imported universes**, not the watchlist. Keeps the two views and their data
+1. **Imported lists**, not the watchlist. Keeps the two views and their data
    sources separate.
-2. **1D k-means k=3**, not fixed thresholds. The groups adapt to the universe
+2. **1D k-means k=3**, not fixed thresholds. The groups adapt to the list
    and the direction is configured per column.
 3. **1-year price growth is sign-colored**, not clustered.
 4. **`info.pegRatio`**, not the `pegRatio/raw` endpoint.
@@ -242,7 +258,7 @@ One page, `/screener`, under **Investments**.
 ## Test plan
 
 - Parse: valid tickers, comments, duplicates, invalid tokens.
-- Import: add, replace, delete, and quick-add one ticker to an existing universe.
+- Lists: create, rename, delete, add, remove one, bulk add and bulk remove.
 - Quality filters: criteria pass/fail and overall trend.
 - Expansion: multiple open rows, cached detail, shared analysis component.
 - Sync: mocked client, per-symbol failure, circuit open, fresh skip.
@@ -250,5 +266,6 @@ One page, `/screener`, under **Investments**.
 - Bands: clustering, direction, sign, categories, nulls.
 - Filters: text, numeric range, category.
 - Sort: band then value, nulls last, no layers.
-- View: rows render, text filter, detail modal, import, empty state.
-- Routes: import, missing universe, invalid import.
+- View: rows render, text filter, inline detail, manage lists, empty state.
+- Routes: list create, rename, delete, add and remove symbols, missing list and
+  invalid ticker.

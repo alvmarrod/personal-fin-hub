@@ -188,16 +188,22 @@ CREATE TABLE market_fundamentals (
     payload TEXT NOT NULL
 );
 
+CREATE TABLE screener_lists (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE screener_symbols (
-    universe TEXT NOT NULL,
+    list_id INTEGER NOT NULL REFERENCES screener_lists(id) ON DELETE CASCADE,
     symbol TEXT NOT NULL,
     fetched_at TEXT,
     analysis TEXT,
-    PRIMARY KEY (universe, symbol)
+    PRIMARY KEY (list_id, symbol)
 );
 
 CREATE TABLE screener_sync (
-    universe TEXT PRIMARY KEY,
+    list_id INTEGER PRIMARY KEY REFERENCES screener_lists(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'idle',
     total INTEGER NOT NULL DEFAULT 0,
     done INTEGER NOT NULL DEFAULT 0,

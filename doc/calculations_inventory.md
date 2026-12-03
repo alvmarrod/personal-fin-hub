@@ -210,13 +210,13 @@ types are excluded. Amounts stay in the asset's native currency. See `doc/plans/
 
 ## Screener (`/screener`)
 
-Implemented. Broad, user-imported ticker universes, filtered and sorted in the
+Implemented. Broad, user-imported ticker lists, filtered and sorted in the
 browser. Amounts stay in the asset's native currency. See `doc/plans/screener.md`
 and UC-67 to UC-70.
 
 | Component | Title / Label | Calculation (`calculations/finance.md`) | Status | Current Implementation |
 |-----------|--------------|--------------------------------|--------|----------------------|
-| Universe | Imported ticker list | Not a calculation | ✅ | `screener_symbols`, `POST /screener/universes/{universe}/symbols`. |
+| List | Imported ticker list | Not a calculation | ✅ | `screener_symbols`, `POST /screener/lists/{list}/symbols`. |
 | Sync | Background refresh | §19 for the per-stock analysis | ✅ | `services/screener_svc.py`; `analysis_svc.analyse_symbol`. |
 | Table column | Market and fundamentals | §19.1, §20 | ✅ | Price, 1-year price return, market cap, beta, D/E, ROE, ROIC, revenue growth, op margin, net margin, FCF margin, dividend yield, earnings growth. |
 | Table column | Valuation | §19.2, §20 | ✅ | P/E, forward P/E, PEG, fair value, margin of safety. |

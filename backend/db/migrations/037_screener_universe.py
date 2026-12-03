@@ -45,8 +45,9 @@ def verify(conn) -> bool:
         return False
     symbol_columns = {row["name"] for row in conn.execute("PRAGMA table_info(screener_symbols)").fetchall()}
     sync_columns = {row["name"] for row in conn.execute("PRAGMA table_info(screener_sync)").fetchall()}
-    return {"universe", "symbol", "fetched_at", "analysis"} <= symbol_columns and {
-        "universe",
+    old_symbols = {"universe", "symbol", "fetched_at", "analysis"} <= symbol_columns
+    new_symbols = {"list_id", "symbol", "fetched_at", "analysis"} <= symbol_columns
+    sync_fields = {
         "status",
         "total",
         "done",
@@ -54,4 +55,7 @@ def verify(conn) -> bool:
         "started_at",
         "finished_at",
         "message",
-    } <= sync_columns
+    }
+    old_sync = {"universe", *sync_fields} <= sync_columns
+    new_sync = {"list_id", *sync_fields} <= sync_columns
+    return (old_symbols or new_symbols) and (old_sync or new_sync)
