@@ -1,6 +1,6 @@
 # View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: implemented (BE 0.40.0 / FE 0.47.0).
 **Source**: `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`,
 `frontend/src/lib/api/screener.js`.
@@ -14,14 +14,17 @@ the watchlist deep dive; that view lives at `/asset-analysis`.
 ## Layout
 
 ```text
-Screener                                  [Universe v] [Import] [Refresh]
-Search... [Filters] [Sort] [Columns]                         120 of 500 rows
+Screener
 
-[ optional import panel, filter row, sort panel or column picker ]
-
-Ticker / Name    Sector  Annual growth  D/E  ROE  Rev growth  Op margin  P/E ...
-AAPL Apple Inc.  Tech    +23.9%         40%  150% +8%         +33%       39.4
-...
+┌ S&P 500 ───────────────────────────────────────────────────────┐
+│ Universe · 120 of 500 rows · Last sync 2026-12-03 12:00         │
+│ [Switch universe v] [Add ticker ___] [Add] [Import] [Refresh]   │
+├─────────────────────────────────────────────────────────────────┤
+│ Search... [Filters] [Sort] [Columns]                            │
+│                                                                 │
+│ Ticker / Name | Sector | Stock price 1y | D/E | ROE | Revenue ...│
+│ AAPL Apple Inc. | Tech | +23.9% | 40% | 150% | +8% ...          │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ## States
@@ -30,15 +33,20 @@ AAPL Apple Inc.  Tech    +23.9%         40%  150% +8%         +33%       39.4
 |---|---|
 | Loading | Spinner while the universe list and rows load. |
 | No universes | Empty state with the Import action. |
-| Universe with no symbols | Empty state pointing at Import. |
+| Universe with no symbols | Empty state inside the universe block; Add ticker and Import stay available. |
 | Load error | Error card with Retry. |
 | Sync running | Status line with `done / total`; the page polls every 3 seconds. |
 | Sync failed | The status message shows the last error; stored rows stay visible. |
 | Stale rows | A badge on the ticker cell when the row is older than 7 days. |
 
-## Header
+## Universe block
 
-- **Universe selector**: switches between imported lists.
+The table and its universe are one visible block.
+
+- **Title**: the selected universe name, with an eyebrow label and the row
+  count, last sync and sync progress.
+- **Switch universe**: changes the selected list.
+- **Add ticker**: adds one ticker to the current universe and starts the sync.
 - **Import tickers**: opens the import panel.
 - **Refresh data**: starts a background sync for the current universe.
 
@@ -56,7 +64,7 @@ AAPL Apple Inc.  Tech    +23.9%         40%  150% +8%         +33%       39.4
 - **Clear filters** appears when any filter is active.
 - **Sort** opens the layer panel.
 - **Columns** opens the column picker.
-- Row count: shown / total.
+- The row count is in the universe block header.
 
 ## Filter row
 
@@ -82,9 +90,11 @@ last.
 ## Table
 
 - Ticker and name are sticky on the left.
-- Columns default to Sector, Annual growth (1-year price), Debt/equity, ROE,
-  Revenue growth, Operating margin, P/E, PEG, Recommendation, Risk (1–10) and
-  Target %.
+- Columns default to Sector, Stock price 1y, Debt/equity, ROE, Revenue,
+  Operating margin, P/E, PEG, Recommendation, Risk (1–10) and Target %.
+- Sector sits immediately after the ticker column.
+- `Stock price 1y` is the 1-year price return; `Revenue` is the revenue growth
+  rate (TTM YoY). Both labels carry a tooltip.
 - The column picker adds the rest: price, market cap, beta, ROIC, net margin,
   earnings growth, FCF margin, dividend yield, forward P/E, fair value, margin
   of safety, checklist score and trend.

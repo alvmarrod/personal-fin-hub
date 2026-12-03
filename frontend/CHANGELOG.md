@@ -2,6 +2,14 @@
 
 All notable changes to the frontend service.
 
+## [0.47.0] — 2026-12-03
+
+### Changed
+
+- **Screener universe block**: the selected universe now has a visible block header with its name, row count, last sync, universe switcher, quick add, import and refresh. The table and its universe read as one block.
+- **Screener columns**: `Annual growth (1y price)` is now `Stock price 1y`, and `Revenue growth` is now `Revenue`, both with explanatory tooltips. Sector moves next to the ticker column.
+- **Add ticker**: a quick-add control adds one ticker to the current universe and starts the background sync.
+
 ## [0.46.0] — 2026-12-03
 
 ### Added

@@ -17,6 +17,7 @@
   import EmptyState from '$lib/components/EmptyState.svelte';
   import StockAnalysisModal from '$lib/components/modals/StockAnalysisModal.svelte';
 
+  const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9._\-=^]{0,19}$/;
   const RECOMMENDATIONS = ['strong_buy', 'buy', 'hold', 'sell', 'strong_sell'];
   const TREND_OPTIONS = ['growing', 'improving', 'stable', 'mixed', 'volatile', 'declining', 'deteriorating', 'insufficient'];
   const REC_KEYS = {
@@ -41,6 +42,10 @@
   let importReplace = $state(false);
   let importing = $state(false);
   let importError = $state('');
+  let quickTicker = $state('');
+  let quickAdding = $state(false);
+  let quickMessage = $state('');
+  let quickError = $state(false);
   let syncStatus = $state(null);
   let syncError = $state('');
   let pollTimer = null;
@@ -140,6 +145,10 @@
   async function selectUniverse(name) {
     stopPolling();
     universe = name;
+    quickTicker = '';
+    quickAdding = false;
+    quickMessage = '';
+    quickError = false;
     loadState(name);
     data = null;
     error = '';
@@ -232,6 +241,35 @@
       await loadUniverses();
     } catch (e) {
       error = message(e);
+    }
+  }
+
+  async function addTicker() {
+    if (!universe || syncing) return;
+    const symbol = quickTicker.trim().toUpperCase();
+    if (!SYMBOL_RE.test(symbol)) {
+      quickMessage = t('screener.addTickerInvalid');
+      quickError = true;
+      return;
+    }
+    quickAdding = true;
+    quickMessage = '';
+    quickError = false;
+    try {
+      const result = await screenerApi.importSymbols(universe, symbol, false);
+      if (!result.added) {
+        quickMessage = t('screener.addTickerExists');
+        quickError = true;
+        return;
+      }
+      quickTicker = '';
+      await loadRows();
+      await refresh();
+    } catch (e) {
+      quickMessage = message(e);
+      quickError = true;
+    } finally {
+      quickAdding = false;
     }
   }
 
@@ -413,32 +451,17 @@
       : '';
   }
 
+  function headerTitle(field) {
+    const parts = [];
+    if (field.hintKey) parts.push(t(field.hintKey));
+    const band = bandTitle(field);
+    if (band) parts.push(band);
+    return parts.join(' · ');
+  }
+
 </script>
 
-<PageHeader title={t('screener.pageTitle')} subtitle={t('screener.pageSubtitle')}>
-  {#snippet actions()}
-    {#if universes.length}
-      <select
-        class="universe-select"
-        value={universe}
-        onchange={(event) => selectUniverse(event.target.value)}
-        aria-label={t('screener.universe')}
-      >
-        {#each universes as item (item.universe)}
-          <option value={item.universe}>{item.universe}</option>
-        {/each}
-      </select>
-    {/if}
-    <Button variant="secondary" size="sm" onclick={() => (importOpen = !importOpen)}>
-      {t('screener.import')}
-    </Button>
-    {#if universe}
-      <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
-        {syncing ? t('screener.syncing') : t('screener.sync')}
-      </Button>
-    {/if}
-  {/snippet}
-</PageHeader>
+<PageHeader title={t('screener.pageTitle')} subtitle={t('screener.pageSubtitle')} />
 
 {#if importOpen}
   <section class="tool-panel import-panel">
@@ -484,10 +507,67 @@
   </div>
 {:else if !universes.length}
   <EmptyState title={t('screener.noUniverses')} message={t('screener.noUniversesMsg')} />
-{:else if !rows.length}
-  <EmptyState title={t('screener.noRows')} message={t('screener.noRowsMsg')} />
+  <div class="empty-action">
+    <Button variant="primary" size="sm" onclick={() => (importOpen = true)}>{t('screener.import')}</Button>
+  </div>
 {:else}
-  <div class="toolbar">
+  <section class="universe-block">
+    <header class="universe-head">
+      <div class="universe-id">
+        <span class="eyebrow">{t('screener.universe')}</span>
+        <h2>{universe}</h2>
+        <p class="universe-meta">
+          {t('screener.rowsCount', { shown: sorted.length, total: rows.length })}
+          {#if data?.as_of}<span> · {t('screener.lastSync', { date: formatDate(data.as_of) })}</span>{/if}
+          {#if syncing}<span> · {t('screener.syncing')} {syncStatus.done}/{syncStatus.total}</span>{/if}
+        </p>
+      </div>
+      <div class="universe-actions">
+        <label class="switch">
+          <span>{t('screener.switchUniverse')}</span>
+          <select
+            class="universe-select"
+            value={universe}
+            onchange={(event) => selectUniverse(event.target.value)}
+          >
+            {#each universes as item (item.universe)}
+              <option value={item.universe}>{item.universe}</option>
+            {/each}
+          </select>
+        </label>
+        <div class="quick-add">
+          <input
+            type="text"
+            aria-label={t('screener.addTicker')}
+            placeholder={t('screener.addTickerPlaceholder')}
+            value={quickTicker}
+            disabled={syncing || quickAdding}
+            oninput={(event) => (quickTicker = event.target.value)}
+            onkeydown={(event) => {
+              if (event.key === 'Enter') addTicker();
+            }}
+          />
+          <Button
+            size="sm"
+            onclick={addTicker}
+            disabled={syncing || quickAdding || !quickTicker.trim()}
+          >
+            {quickAdding ? '…' : t('screener.addTickerAction')}
+          </Button>
+        </div>
+        <Button variant="secondary" size="sm" onclick={() => (importOpen = !importOpen)}>
+          {t('screener.import')}
+        </Button>
+        <Button variant="primary" size="sm" onclick={refresh} disabled={syncing}>
+          {syncing ? t('screener.syncing') : t('screener.sync')}
+        </Button>
+      </div>
+    </header>
+    {#if quickMessage}<p class="quick-message" class:error={quickError}>{quickMessage}</p>{/if}
+    {#if syncError}<p class="sync-message error-message">{syncError}</p>{/if}
+    <div class="universe-body">
+      {#if rows.length}
+        <div class="toolbar">
     <input
       class="search"
       type="search"
@@ -507,17 +587,9 @@
     <Button variant="secondary" size="sm" onclick={() => (showColumns = !showColumns)}>
       {t('screener.columns')}
     </Button>
-    <span class="row-count">{t('screener.rowsCount', { shown: sorted.length, total: rows.length })}</span>
-  </div>
+        </div>
 
-  {#if syncError}<p class="sync-message error-message">{syncError}</p>{/if}
-  {#if syncStatus?.running}
-    <p class="sync-message">{t('screener.syncing')} — {syncStatus.done}/{syncStatus.total}</p>
-  {:else if data?.as_of}
-    <p class="sync-message">{t('screener.lastSync', { date: formatDate(data.as_of) })}</p>
-  {/if}
-
-  {#if showSort}
+        {#if showSort}
     <section class="tool-panel">
       <div class="sort-list">
         {#each sortLayers as layer, index (index)}
@@ -579,7 +651,7 @@
         <tr>
           <th class="asset-head">{t('analysis.table.asset')}</th>
           {#each columns as field (field.key)}
-            <th class={alignClass(field)} title={bandTitle(field)}>
+            <th class={alignClass(field)} title={headerTitle(field)}>
               <button type="button" class="th-sort" onclick={() => setSort(field.key)}>
                 {t(field.labelKey)}<span class="arrow">{sortIndicator(field.key)}</span>
               </button>
@@ -660,8 +732,13 @@
           </tr>
         {/each}
       </tbody>
-    </table>
-  </div>
+        </table>
+      </div>
+      {:else}
+        <EmptyState title={t('screener.noRows')} message={t('screener.noRowsMsg')} />
+      {/if}
+    </div>
+  </section>
 {/if}
 
 <StockAnalysisModal
@@ -678,8 +755,78 @@
 />
 
 <style>
+  .universe-block {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+  }
+  .universe-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .universe-id h2 {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+  .eyebrow {
+    display: block;
+    margin-bottom: var(--space-1);
+    font-size: var(--font-size-xs);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+  .universe-meta {
+    margin: var(--space-1) 0 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
+  .universe-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+  .switch {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+  }
   .universe-select {
     max-width: 220px;
+  }
+  .quick-add {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .quick-add input {
+    width: 150px;
+  }
+  .quick-message {
+    margin: 0;
+    padding: var(--space-2) var(--space-4) 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+  }
+  .quick-message.error {
+    color: var(--color-danger);
+  }
+  .universe-body {
+    padding: var(--space-3) var(--space-4) var(--space-4);
+  }
+  .universe-block > .sync-message {
+    margin: var(--space-3) var(--space-4) 0;
+  }
+  .empty-action {
+    margin-top: var(--space-3);
+    text-align: center;
   }
   .tool-panel {
     margin-bottom: var(--space-3);
@@ -726,11 +873,6 @@
   .search {
     min-width: 260px;
     flex: 1;
-  }
-  .row-count {
-    margin-left: auto;
-    font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
   }
   .sync-message {
     margin: 0 0 var(--space-3);

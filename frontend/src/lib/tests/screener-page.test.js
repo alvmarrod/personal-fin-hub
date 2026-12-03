@@ -139,6 +139,60 @@ describe('Screener page', () => {
     expect(container.querySelector('.band-green')).toBeTruthy();
   });
 
+  it('renders the universe block and the new column labels', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    expect(screen.getByRole('heading', { name: 'S&P 500' })).toBeTruthy();
+    expect(screen.getByText('Switch universe')).toBeTruthy();
+    expect(screen.getByText('Stock price 1y')).toBeTruthy();
+    expect(screen.getByText('Revenue')).toBeTruthy();
+
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers[0].textContent).toContain('Ticker / Name');
+    expect(headers[1].textContent).toContain('Sector');
+  });
+
+  it('quick-adds a ticker to the current universe', async () => {
+    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 1, removed: 0, total: 4 });
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Add ticker' }), {
+      target: { value: 'nvda' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => expect(screenerMock.importSymbols).toHaveBeenCalledWith('S&P 500', 'NVDA', false));
+    await waitFor(() => expect(screenerMock.startSync).toHaveBeenCalledWith('S&P 500'));
+  });
+
+  it('explains an existing ticker instead of adding it twice', async () => {
+    screenerMock.importSymbols.mockResolvedValue({ universe: 'S&P 500', added: 0, removed: 0, total: 3 });
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Add ticker' }), {
+      target: { value: 'AAPL' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByText('Already in this universe.')).toBeTruthy();
+  });
+
+  it('rejects an invalid ticker without calling the API', async () => {
+    render(Page);
+    await screen.findByText('AAPL');
+
+    await fireEvent.input(screen.getByRole('textbox', { name: 'Add ticker' }), {
+      target: { value: '!!!' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(await screen.findByText('Not a valid ticker.')).toBeTruthy();
+    expect(screenerMock.importSymbols).not.toHaveBeenCalled();
+  });
+
   it('filters the rows by text', async () => {
     render(Page);
     await screen.findByText('AAPL');

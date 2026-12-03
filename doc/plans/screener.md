@@ -1,6 +1,6 @@
 # Plan — Screener
 
-**Status**: implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: implemented (BE 0.40.0 / FE 0.47.0).
 **Source**: `backend/services/screener_svc.py`, `backend/routes/screener.py`,
 `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`.
@@ -83,11 +83,11 @@ CREATE TABLE screener_sync (
 
 | Group | Column | Source |
 |---|---|---|
-| Market | Annual growth (1y price) | `history` close-to-close, split-adjusted |
+| Market | Stock price 1y | `history` close-to-close, split-adjusted |
 | Market | Price, market cap, beta | `info.currentPrice`, `info.marketCap`, `info.beta` |
 | Fundamentals | Debt / equity | `info.debtToEquity`, balance-sheet fallback |
 | Fundamentals | ROE, ROIC | 5-year statements, `info` fallbacks |
-| Fundamentals | Revenue growth | `info.revenueGrowth` |
+| Fundamentals | Revenue (growth, TTM YoY) | `info.revenueGrowth` |
 | Fundamentals | Operating margin | `info.operatingMargins`, Operating Income / Revenue fallback |
 | Fundamentals | Net margin, FCF margin, dividend yield | `info` and statements |
 | Fundamentals | Earnings growth | `info.earningsGrowth` |
@@ -177,9 +177,14 @@ language.
 
 One page, `/screener`, under **Investments**.
 
-- Header: universe selector, Import, Refresh.
-- Toolbar: search, Filters, Sort, Columns, row count.
+- Page header: title and subtitle only.
+- Universe block: the selected universe name as the block title; row count,
+  last sync and sync progress; universe switcher, quick add, Import and
+  Refresh.
+- Toolbar: search, Filters, Sort, Columns.
 - Import panel: universe name, ticker textarea, replace toggle.
+- Quick add: one ticker added to the current universe; the page reloads the
+  rows and starts the background sync, which fetches only the missing symbol.
 - Filter row under the header: min/max inputs, category selects.
 - Sort panel: ordered layers with add/move/remove.
 - Column picker.
@@ -211,7 +216,7 @@ One page, `/screener`, under **Investments**.
 ## Test plan
 
 - Parse: valid tickers, comments, duplicates, invalid tokens.
-- Import: add, replace, delete.
+- Import: add, replace, delete, and quick-add one ticker to an existing universe.
 - Sync: mocked client, per-symbol failure, circuit open, fresh skip.
 - Rows: flat mapping, stored detail, missing symbol.
 - Bands: clustering, direction, sign, categories, nulls.

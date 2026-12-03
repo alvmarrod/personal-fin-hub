@@ -1,6 +1,6 @@
 # Tier 12 — Screener
 
-**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.47.0).
 
 Broad, exploratory screening of a user-imported ticker universe. The watchlist
 deep dive is in [uc_11_asset_analysis.md](uc_11_asset_analysis.md); the design
@@ -11,7 +11,7 @@ record is [plans/screener.md](plans/screener.md).
 
 ## UC-67: Import a universe
 
-**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.47.0).
 
 **Trigger**: The user opens `/screener` and clicks *Import tickers*.
 
@@ -22,6 +22,17 @@ record is [plans/screener.md](plans/screener.md).
 2. The app normalizes to uppercase, drops duplicates, comments and invalid
    tokens, and stores the list.
 3. The user can add to the existing list or replace it.
+
+### Quick add to an existing universe
+
+From the universe block header, the user enters one ticker and clicks *Add*.
+
+1. The ticker is validated and uppercased.
+2. It is appended to the current universe.
+3. The page reloads the rows and starts the background sync. Because fresh rows
+   are skipped, only the new ticker is fetched.
+4. An existing ticker or an invalid token shows an inline message.
+5. The control is disabled while a sync is running.
 
 **Rules**:
 
@@ -36,7 +47,7 @@ record is [plans/screener.md](plans/screener.md).
 
 ## UC-68: Sync a universe
 
-**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.47.0).
 
 **Trigger**: The user clicks *Refresh data*, or the weekly scheduler job runs.
 
@@ -64,7 +75,7 @@ record is [plans/screener.md](plans/screener.md).
 
 ## UC-69: Filter and rank the rows
 
-**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.47.0).
 
 **Trigger**: The user types in the search box, opens *Filters*, or adds a sort
 layer.
@@ -95,7 +106,7 @@ layer.
 
 ## UC-70: Inspect one symbol
 
-**Status**: ✅ implemented (BE 0.40.0 / FE 0.46.0).
+**Status**: ✅ implemented (BE 0.40.0 / FE 0.47.0).
 
 **Trigger**: The user clicks a table row.
 
