@@ -6,6 +6,8 @@
   import {
     DEFAULT_COLUMNS,
     SCREENER_FIELDS,
+    SCREENER_STATE_V2_COLUMNS,
+    SCREENER_STATE_VERSION,
     applyFilters,
     bandFor,
     computeBands,
@@ -93,7 +95,7 @@
     try {
       localStorage.setItem(
         `screener:${universe}`,
-        JSON.stringify({ filters, sortLayers, visible }),
+        JSON.stringify({ version: SCREENER_STATE_VERSION, filters, sortLayers, visible }),
       );
     } catch {
       // Private mode or a full storage quota: the screen still works.
@@ -148,7 +150,12 @@
         };
       }
       if (Array.isArray(saved.sortLayers)) sortLayers = saved.sortLayers;
-      if (Array.isArray(saved.visible) && saved.visible.length) visible = saved.visible;
+      if (Array.isArray(saved.visible) && saved.visible.length) {
+        visible =
+          saved.version === SCREENER_STATE_VERSION
+            ? saved.visible
+            : [...new Set([...SCREENER_STATE_V2_COLUMNS, ...saved.visible])];
+      }
     } catch {
       // Ignore a malformed saved screen.
     }

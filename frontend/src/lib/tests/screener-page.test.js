@@ -3,6 +3,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/sv
 import { setLocale } from '$lib/i18n/index.svelte';
 import { setNumberFormat } from '$lib/preferences/numberFormat.svelte';
 import Page from '../../routes/screener/+page.svelte';
+import { SCREENER_STATE_VERSION } from '$lib/utils/screening.js';
 
 const { screenerMock } = vi.hoisted(() => ({
   screenerMock: {
@@ -195,6 +196,46 @@ describe('Screener page', () => {
     expect(screen.getByText('JPM')).toBeTruthy();
     expect(screen.getByText('3 of 3 rows')).toBeTruthy();
     expect(container.querySelector('.band-green')).toBeTruthy();
+  });
+
+  it('migrates a legacy screen without the quality rails', async () => {
+    localStorage.setItem(
+      'screener:S&P 500',
+      JSON.stringify({
+        filters: { text: '', ranges: {}, categories: {} },
+        sortLayers: [],
+        visible: ['sector', 'price_growth_1y_pct', 'pe'],
+      }),
+    );
+
+    render(Page);
+    await screen.findByText('AAPL');
+
+    expect(screen.getByText('Quality')).toBeTruthy();
+    expect(screen.getByText('Trends')).toBeTruthy();
+    await waitFor(() => {
+      const saved = JSON.parse(localStorage.getItem('screener:S&P 500'));
+      expect(saved.version).toBe(SCREENER_STATE_VERSION);
+      expect(saved.visible).toEqual(expect.arrayContaining(['quality', 'trends']));
+    });
+  });
+
+  it('respects a versioned screen with the rails hidden', async () => {
+    localStorage.setItem(
+      'screener:S&P 500',
+      JSON.stringify({
+        version: SCREENER_STATE_VERSION,
+        filters: { text: '', ranges: {}, categories: {} },
+        sortLayers: [],
+        visible: ['sector', 'price_growth_1y_pct', 'pe'],
+      }),
+    );
+
+    render(Page);
+    await screen.findByText('AAPL');
+
+    expect(screen.queryByText('Quality')).toBeNull();
+    expect(screen.queryByText('Trends')).toBeNull();
   });
 
   it('renders the universe block and the new column labels', async () => {

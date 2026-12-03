@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.48.1] — 2026-12-03
+
+### Fixed
+
+- **Screener column state**: existing saved screens hid the new Quality and Trends rails because they stored an older column list. Saved screens now carry a state version and are migrated once; intentional column choices made after the migration are respected.
+
 ## [0.48.0] — 2026-12-03
 
 ### Added

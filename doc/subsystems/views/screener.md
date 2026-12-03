@@ -1,6 +1,6 @@
 # View: Screener (`/screener`)
 
-**Status**: implemented (BE 0.41.0 / FE 0.48.0).
+**Status**: implemented (BE 0.41.0 / FE 0.48.1).
 **Source**: `frontend/src/routes/screener/+page.svelte`,
 `frontend/src/lib/utils/screening.js`,
 `frontend/src/lib/api/screener.js`.
@@ -134,9 +134,14 @@ See `doc/calculations/finance.md` §20.
 
 Per universe, in `localStorage` under `screener:{universe}`:
 
+- a state version;
 - filters, including the quality criteria and trend;
 - sort layers;
 - visible columns.
+
+The state carries a version. When a new default column is added, existing saved
+screens are migrated once; intentional column choices made after the migration
+are respected.
 
 The universe name itself is not persisted; the first universe loads on open.
 
