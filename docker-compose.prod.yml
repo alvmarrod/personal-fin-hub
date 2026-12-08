@@ -16,5 +16,5 @@ services:
 
   frontend:
     ports:
-      - "40080:80"
+      - "40080:8080"
     restart: unless-stopped

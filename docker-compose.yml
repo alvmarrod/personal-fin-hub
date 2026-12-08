@@ -42,12 +42,12 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "5173:80"
+      - "5173:8080"
     depends_on:
       backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "--max-time", "5", "http://localhost/"]
+      test: ["CMD", "curl", "-f", "--max-time", "5", "http://localhost:8080/"]
       interval: 10s
       timeout: 10s
       retries: 5
