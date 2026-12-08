@@ -96,7 +96,7 @@ jobs:
           # nginx resolves the upstream at startup; no backend container exists in this job.
           docker run -d --name fe-ci -p 18080:8080 --add-host backend:127.0.0.1 personal-fin-hub/frontend:ci
           trap 'docker rm -f fe-ci' EXIT
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:18080/ >/dev/null
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://localhost:18080/ >/dev/null
 
   changelog-check:
     runs-on: ubuntu-latest
