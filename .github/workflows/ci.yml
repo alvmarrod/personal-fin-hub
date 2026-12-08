@@ -86,8 +86,17 @@ jobs:
           file: frontend/Dockerfile
           push: false
           tags: personal-fin-hub/frontend:ci
+          load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Verify frontend image (non-root, port 8080)
+        run: |
+          test "$(docker run --rm --entrypoint id personal-fin-hub/frontend:ci -u)" = "101"
+          # nginx resolves the upstream at startup; no backend container exists in this job.
+          docker run -d --name fe-ci -p 18080:8080 --add-host backend:127.0.0.1 personal-fin-hub/frontend:ci
+          trap 'docker rm -f fe-ci' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://localhost:18080/ >/dev/null
 
   changelog-check:
     runs-on: ubuntu-latest
