@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -117,15 +118,16 @@ class TestScreenerLists(unittest.TestCase):
         self.db.real_close()
 
     def _store(self, symbol="AAPL", growth=20.0):
+        fetched_at = (datetime.now(UTC) - timedelta(minutes=5)).isoformat()
         analysis = analysis_svc.analyse_symbol(
             symbol,
             _payload(),
             price_growth_1y_pct=growth,
-            fetched_at="2026-12-01T12:00:00+00:00",
+            fetched_at=fetched_at,
         )
         self.db.execute(
             "INSERT INTO screener_symbols (list_id, symbol, fetched_at, analysis) VALUES (?, ?, ?, ?)",
-            (self.list_id, symbol, "2026-12-01T12:00:00+00:00", analysis.model_dump_json()),
+            (self.list_id, symbol, fetched_at, analysis.model_dump_json()),
         )
         self.db.execute(
             "UPDATE screener_sync SET status = 'done', total = 1, done = 1 WHERE list_id = ?",
