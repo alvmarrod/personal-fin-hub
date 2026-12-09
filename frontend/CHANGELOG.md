@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.50.0] — 2026-12-08
+
+### Changed
+
+- **Unprivileged frontend image**: the runtime now uses `nginxinc/nginx-unprivileged:1.31-alpine`, runs as UID/GID 101, and listens on port 8080. This removes the need for root and the privileged port 80.
+
 ## [0.49.0] — 2026-12-03
 
 ### Added
