@@ -780,17 +780,10 @@ Items (sells, dividends, interest) are ordered by `timestamp` ascending within t
 
   tax_owed[category] = Σ item_tax_owed of that category's items   # bottom-up, not a proportional split
   total_tax           = Σ tax_owed[category]
-
-  withholding = min(
-      Σ confirmed transaction_taxes amounts on any generic (ruleset_key = NULL)
-        tax_definitions row, for transactions whose fiscal_rule resolves to this
-        tax_bases row's ruleset + year, converted to display_currency,
-      total_tax
-  )
-  total_tax_owed = max(0, total_tax − withholding)
+  total_tax_owed      = total_tax
 ```
 
-`withholding`/`total_tax_owed` exist only at the year level — `item_tax_owed` is never reduced by `withholding`. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
+Confirmed taxes are informational and never reduce the computed annual tax. There is no automatic double-taxation relief between countries: a tax paid in one country does not offset the tax owed in another. Manual claims and treaty limits are outside the app. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
 
 `apply_progressive(range, tax_base_rates)` walks brackets in ascending `from_amount` order: for each bracket, the portion of the range within `[from_amount, to_amount)` is taxed at that bracket's `rate`.
 
@@ -803,11 +796,11 @@ total_tax_owed     = Σ tax_owed[category]
 
 ### 17.10 Confirmed tax
 
-Actual tax paid is stored per transaction in `transaction_taxes`, each row linked to a `tax_definitions` row via `tax_definition_id` (replaces the `tax_type` free-text vocabulary — there is no longer a fixed category-mapping table, each `tax_definitions` row carries its own `name`/`ruleset_key`).
+Actual tax paid is stored per transaction in `transaction_taxes`, each row linked to a `tax_definitions` row via `tax_definition_id` (replaces the `tax_type` free-text vocabulary — there is no longer a fixed category-mapping table, each `tax_definitions` row carries its own `name`/`ruleset_key`). `country_code` records the country that levied that applied tax; it is nullable because legacy rows did not record it.
 
 `tax_amount` = the user-entered amount, resolved per item per definition (§17.11) — not aggregated per category across the fiscal year the way the old `tax_type` vocabulary was.
 
-Overriding the final combined `tax_owed` figure does not apply — see decision 9 in `doc/plans/tax_definitions_engine.md` for the rationale. A confirmed row linked to a generic (`ruleset_key = NULL`) `tax_definitions` row also feeds the §17.9 withholding in `computation = 'progressive'` rulesets.
+Overriding the final combined `tax_owed` figure does not apply — see decision 9 in `doc/plans/tax_definitions_engine.md` for the rationale. A confirmed row never changes `total_tax_owed`; it is reported separately as confirmed tax.
 
 ### 17.11 Tax resolution
 
@@ -818,9 +811,9 @@ computed  = rate × gross, if tax_definitions.rate is set, else 0
 confirmed = the transaction_taxes amount for this tax_definition_id, if a row exists, else null
 ```
 
-A confirmed row only ever overrides its own definition's amount. An item subject to two definitions (e.g. foreign withholding + a local levy) resolves each independently — confirming one never affects the other. This mirrors the app's existing auto-derive pattern (`net_amount` derived from `gross_amount × fx_rate`; `total_value` derived from `quantity × unit_price`). One field per definition, either entered or derived.
+A confirmed row only ever overrides its own definition's amount. An item subject to two definitions (e.g. foreign withholding + a local levy) resolves each independently — confirming one never affects the other. This mirrors the app's existing auto-derive pattern (`net_amount` derived from `gross_amount × fx_rate`; `total_value` derived from `quantity × unit_price`). One field per definition and country, either entered or derived.
 
-A confirmed row can serve two roles at once: it resolves its own line per the formula above, and — only when it is a generic (`ruleset_key = NULL`) withholding-type row on a `computation = 'progressive'` ruleset — it also feeds the §17.9 withholding total.
+The same definition may be applied twice on one transaction with different countries (ES and JP foreign withholding). Each definition + country pair is its own line; rows with the same pair are summed. Confirmed taxes are reported only — they never feed the computed `tax_owed`.
 
 ### 17.12 Per-item detail
 
@@ -850,6 +843,7 @@ The response includes an `items[]` list per fiscal year:
 | `tax_definition_id` | int | FK to `tax_definitions`. |
 | `slug` | string | `tax_definitions.slug`. |
 | `name` | string | `tax_definitions.name`. |
+| `country_code` | string or null | Country that levied this applied tax, from `transaction_taxes.country_code`. |
 | `computed` | float | `rate × native_amount` if the definition's `rate` is set and it applies to this item's ruleset (generic or matching `ruleset_key`); always `0` for a naive (`rate` NULL/0) definition. |
 | `confirmed` | float or null | Matching `transaction_taxes` amount for this definition on this transaction, null if none entered. |
 

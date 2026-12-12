@@ -33,6 +33,7 @@ def create(body: TransactionTaxCreate, conn: sqlite3.Connection | None = None) -
         tax_amount=body.tax_amount,
         currency=body.currency,
         tax_rate=body.tax_rate,
+        country_code=body.country_code,
     )
     reconcile_after_fee_change(conn, body.transaction_id)
     if should_commit:
@@ -41,6 +42,7 @@ def create(body: TransactionTaxCreate, conn: sqlite3.Connection | None = None) -
         id=tax_id,
         transaction_id=body.transaction_id,
         tax_definition_id=body.tax_definition_id,
+        country_code=body.country_code,
         tax_rate=body.tax_rate,
         tax_amount=body.tax_amount,
         currency=body.currency,
@@ -56,6 +58,7 @@ def get(tax_id: int) -> TransactionTaxResponse:
         id=row["id"],
         transaction_id=row["transaction_id"],
         tax_definition_id=row["tax_definition_id"],
+        country_code=row.get("country_code"),
         tax_rate=row["tax_rate"],
         tax_amount=row["tax_amount"],
         currency=row["currency"],
@@ -73,6 +76,7 @@ def list_all(transaction_id: int | None = None) -> list[TransactionTaxResponse]:
             id=r["id"],
             transaction_id=r["transaction_id"],
             tax_definition_id=r["tax_definition_id"],
+            country_code=r.get("country_code"),
             tax_rate=r["tax_rate"],
             tax_amount=r["tax_amount"],
             currency=r["currency"],
@@ -96,6 +100,7 @@ def update(tax_id: int, body: TransactionTaxCreate) -> TransactionTaxResponse:
         tax_amount=body.tax_amount,
         currency=body.currency,
         tax_rate=body.tax_rate,
+        country_code=body.country_code,
     )
     reconcile_after_fee_change(conn, body.transaction_id)
     conn.commit()
@@ -103,6 +108,7 @@ def update(tax_id: int, body: TransactionTaxCreate) -> TransactionTaxResponse:
         id=tax_id,
         transaction_id=body.transaction_id,
         tax_definition_id=body.tax_definition_id,
+        country_code=body.country_code,
         tax_rate=body.tax_rate,
         tax_amount=body.tax_amount,
         currency=body.currency,

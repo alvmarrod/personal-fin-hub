@@ -224,7 +224,7 @@ class TestTaxablePnlExtended(unittest.TestCase):
         # 50% exemption on 80 gain → 40 taxable at 19% = 7.6
         self.assertLess(year.tax_owed["capital_gains"], 80 * 0.19)
 
-    def test_confirmed_tax_funds_yearly_withholding(self):
+    def test_confirmed_tax_is_informational_not_deducted(self):
         self._seed_sell_scenario()
         seed_rate(self.conn, "USD", "EUR", 1.0, "2025-06-15T00:00:00Z")
         active_profile, other_profile = 7, 9
@@ -251,12 +251,11 @@ class TestTaxablePnlExtended(unittest.TestCase):
             svc = self.import_svc()
             result = svc.get_taxable_pnl_extended("EUR", "es-ES")
             year = result.fiscal_years[0]
-            # Gains-only: 0.19 × 80. The active profile's 11.11 EUR is withheld,
-            # the other profile's 99.99 is excluded by profile scope.
+            # Gains-only: 0.19 × 80. The active profile's 11.11 EUR is
+            # confirmed but never deducted; the other profile's row is excluded.
             self.assertAlmostEqual(year.tax_owed["capital_gains"], 15.2, places=2)
-            self.assertAlmostEqual(result.total_tax_owed, 15.2 - 11.11, places=2)
-            # Decision 5, item 6: per-year post-withholding total (§17.9).
-            self.assertAlmostEqual(year.total_tax_owed, 15.2 - 11.11, places=2)
+            self.assertAlmostEqual(result.total_tax_owed, 15.2, places=2)
+            self.assertAlmostEqual(year.total_tax_owed, 15.2, places=2)
             # Per-item surface: the attributed core tax (§17.12).
             item = year.items[0]
             self.assertAlmostEqual(item.tax_owed, 15.2, places=2)

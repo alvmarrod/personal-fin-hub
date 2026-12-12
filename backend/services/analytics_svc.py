@@ -1449,6 +1449,7 @@ def get_taxable_pnl_extended(
                     tax_definition_id=r.tax_definition_id,
                     slug=r.slug,
                     name=r.name,
+                    country_code=r.country_code,
                     computed=r.computed,
                     confirmed=r.confirmed,
                 )

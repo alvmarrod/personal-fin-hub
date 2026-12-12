@@ -166,6 +166,7 @@ const en: Record<string, string> = {
   'tax.items.taxes': 'Taxes',
   'tax.items.taxCount': '{count} tax(es)',
   'tax.taxes.name': 'Name',
+  'tax.taxes.country': 'Country',
   'tax.taxes.computed': 'Computed',
   'tax.taxes.confirmed': 'Confirmed',
   'tax.items.category.capitalGains': 'Capital gains',
@@ -208,7 +209,7 @@ const en: Record<string, string> = {
   'taxBases.category.interest': 'Interest',
 
   'taxDefinitions.title': 'Tax Definitions',
-  'taxDefinitions.description': 'Per-operation taxes and levies, like Tasa Tobin or foreign withholding. Applied to sells and dividends.',
+  'taxDefinitions.description': 'Per-operation taxes and levies, like Tasa Tobin, foreign withholding or local tax. Applied to sells and dividends.',
   'taxDefinitions.add': 'Add definition',
   'taxDefinitions.addTitle': 'Add tax definition',
   'taxDefinitions.editTitle': 'Edit tax definition',
@@ -1508,6 +1509,9 @@ const en: Record<string, string> = {
   'modals.dividendFxRate': 'Dividend FX Rate',
   'modals.removeFee': 'Remove fee',
   'modals.removeTax': 'Remove tax',
+  'modals.taxCountryPlaceholder': 'Select country...',
+  'modals.taxCountryMissing': 'Country is not set. Select the country that levied this tax.',
+  'modals.taxNegativeRemoved': 'Tax amounts cannot be negative. The sign was removed.',
 
   // Profiles
   'profiles.pickerTitle': 'Welcome to Fin Hub',

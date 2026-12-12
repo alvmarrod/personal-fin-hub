@@ -166,6 +166,7 @@ const es: Record<string, string> = {
   'tax.items.taxes': 'Impuestos',
   'tax.items.taxCount': '{count} impuesto(s)',
   'tax.taxes.name': 'Nombre',
+  'tax.taxes.country': 'País',
   'tax.taxes.computed': 'Calculado',
   'tax.taxes.confirmed': 'Confirmado',
   'tax.items.category.capitalGains': 'Ganancias de capital',
@@ -208,7 +209,7 @@ const es: Record<string, string> = {
   'taxBases.category.interest': 'Intereses',
 
   'taxDefinitions.title': 'Definiciones de impuestos',
-  'taxDefinitions.description': 'Impuestos o gravámenes por operación, como la Tasa Tobin o la retención extranjera. Se aplican a ventas y dividendos.',
+  'taxDefinitions.description': 'Impuestos o gravámenes por operación, como la Tasa Tobin, la retención extranjera o el impuesto local. Se aplican a ventas y dividendos.',
   'taxDefinitions.add': 'Añadir definición',
   'taxDefinitions.addTitle': 'Añadir definición de impuesto',
   'taxDefinitions.editTitle': 'Editar definición de impuesto',
@@ -1508,6 +1509,9 @@ const es: Record<string, string> = {
   'modals.dividendFxRate': 'Tipo de Cambio del Dividendo',
   'modals.removeFee': 'Eliminar comisión',
   'modals.removeTax': 'Eliminar impuesto',
+  'modals.taxCountryPlaceholder': 'Selecciona un país...',
+  'modals.taxCountryMissing': 'El país no está definido. Selecciona el país que aplicó este impuesto.',
+  'modals.taxNegativeRemoved': 'Los importes de impuestos no pueden ser negativos. Se ha eliminado el signo.',
 
   // Profiles
   'profiles.pickerTitle': 'Bienvenido a Fin Hub',

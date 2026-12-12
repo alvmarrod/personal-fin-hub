@@ -12,7 +12,7 @@
 | `/transactions/{id}/full` | GET | Get transaction with fees and taxes |
 | `/transactions/batch` | POST | Bulk create transactions |
 | **Transaction Fees** | GET, POST, PUT, DELETE `/transaction-fees` | 1:N with transactions |
-| **Transaction Taxes** | GET, POST, PUT, DELETE `/transaction-taxes` | 1:N with transactions (including withholding) |
+| **Transaction Taxes** | GET, POST, PUT, DELETE `/transaction-taxes` | 1:N with transactions; each row carries the optional `country_code` of the applied tax |
 | **Entities** | GET, POST, PUT, DELETE `/entities` | Brokers, exchanges, counterparties |
 | **Fiscal Exemptions** | GET, POST, PUT, DELETE `/fiscal-exemptions` | Tax exemption types |
 | **Fiscal Periods** | GET, POST, PUT, DELETE `/fiscal-periods` | Rule-per-date-range assignment (UC-56); rejects overlapping periods |

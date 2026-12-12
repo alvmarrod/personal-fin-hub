@@ -5,7 +5,8 @@
   import TextInput from '../TextInput.svelte';
   import NumberInput from '../NumberInput.svelte';
   import Button from '../Button.svelte';
-  import { t } from '$lib/i18n/index.svelte';
+  import { t, locale } from '$lib/i18n/index.svelte';
+  import { countryOptions } from '$lib/utils/countries.js';
   import { crud, currenciesApi } from '../../api/analytics.js';
   import { api } from '../../api/client.js';
   import { activeProfile } from '../../stores/profile.svelte.js';
@@ -53,6 +54,7 @@
   // Fees & Taxes (for investments)
   let fees = $state([]);
   let taxes = $state([]);
+  let taxNegativeWarning = $state(false);
 
   // Options
   let entities = $state([]);
@@ -405,6 +407,7 @@
   function addTax() {
     taxes = [...taxes, {
       tax_definition_id: '',
+      country_code: '',
       tax_rate: '',
       tax_amount: '',
       currency: currency,
@@ -416,10 +419,17 @@
   }
 
   function updateTax(index, field, value) {
+    let next = value;
+    if (field === 'tax_amount' && typeof value === 'string' && value.trim().startsWith('-')) {
+      next = value.replace(/^\s*-+/, '');
+      taxNegativeWarning = true;
+    }
     const newTaxes = [...taxes];
-    newTaxes[index] = { ...newTaxes[index], [field]: value };
+    newTaxes[index] = { ...newTaxes[index], [field]: next };
     taxes = newTaxes;
   }
+
+  let countryOptionsList = $derived(countryOptions(locale()));
 
   // Catalog-backed options. Definitions already used by another row are
   // shown disabled (`Select` maps to disabled option); the row's current
@@ -430,10 +440,11 @@
     ),
   );
 
+  // The same definition may be applied twice with different countries (e.g.
+  // ES and JP foreign withholding), so only the definition itself is listed
+  // once per row; duplicates are handled by the country field.
   function taxOptionsFor(rowIndex) {
-    const used = new Set(taxes.map((t) => String(t.tax_definition_id)).filter(Boolean));
-    used.delete(String(taxes[rowIndex]?.tax_definition_id ?? ''));
-    const list = eligibleTaxDefinitions.filter((d) => !used.has(String(d.id)));
+    const list = [...eligibleTaxDefinitions];
     const ownId = String(taxes[rowIndex]?.tax_definition_id ?? '');
     if (ownId && !list.some((d) => String(d.id) === ownId)) {
       const own = taxDefinitions.find((d) => String(d.id) === ownId);
@@ -450,10 +461,7 @@
   }
 
   let taxCatalogEmpty = $derived(taxDefinitions.length === 0);
-  let taxAddDisabled = $derived(
-    taxDefinitions.length === 0 ||
-      taxes.filter((t) => t.tax_definition_id).length >= eligibleTaxDefinitions.length,
-  );
+  let taxAddDisabled = $derived(eligibleTaxDefinitions.length === 0);
   let feeCatalogEmpty = $derived(brokerFeeDefinitions.length === 0);
   let feeAddDisabled = $derived(fees.filter((f) => f.broker_fee_definition_id).length >= brokerFeeDefinitions.length);
 
@@ -566,8 +574,9 @@
           })),
           taxes: taxes.map(t => ({
             tax_definition_id: parseInt(t.tax_definition_id),
+            country_code: t.country_code || null,
             tax_rate: t.tax_rate ? parseFloat(t.tax_rate) : null,
-            tax_amount: parseFloat(t.tax_amount),
+            tax_amount: Math.abs(parseFloat(t.tax_amount)),
             currency: t.currency,
           })),
         };
@@ -614,6 +623,7 @@
     dividendFxRate = '';
     fees = [];
     taxes = [];
+    taxNegativeWarning = false;
     error = '';
   }
 </script>
@@ -793,17 +803,26 @@
           {#if taxCatalogEmpty}
             <p class="field-hint">No tax definitions catalogued. Define them in Settings to attach taxes.</p>
           {/if}
+          {#if taxNegativeWarning}
+            <p class="field-hint field-hint-warning">{t('modals.taxNegativeRemoved')}</p>
+          {/if}
 
           {#each taxes as tax, i (i)}
             <div class="tax-row">
               <FormField label={t('common.type')}>
                 <Select value={tax.tax_definition_id} options={taxOptionsFor(i)} placeholder="Select tax..." onchange={(e) => updateTax(i, 'tax_definition_id', e.target.value)} />
               </FormField>
+              <FormField label={t('modals.country')}>
+                <Select value={tax.country_code} options={countryOptionsList} placeholder={t('modals.taxCountryPlaceholder')} onchange={(e) => updateTax(i, 'country_code', e.target.value)} />
+                {#if tax.tax_definition_id && !tax.country_code}
+                  <p class="field-hint field-hint-warning">{t('modals.taxCountryMissing')}</p>
+                {/if}
+              </FormField>
               <FormField label="Tax Rate (%)">
                 <NumberInput value={tax.tax_rate} step="0.01" placeholder="0.00" oninput={(e) => updateTax(i, 'tax_rate', e.target.value)} />
               </FormField>
               <FormField label="Tax Amount">
-                <NumberInput value={tax.tax_amount} step="0.01" placeholder="0.00" oninput={(e) => updateTax(i, 'tax_amount', e.target.value)} />
+                <NumberInput value={tax.tax_amount} min="0" step="0.01" placeholder="0.00" oninput={(e) => updateTax(i, 'tax_amount', e.target.value)} />
               </FormField>
               <FormField label={t('common.currency')}>
                 <Select value={tax.currency} options={currencyOptions} onchange={(e) => updateTax(i, 'currency', e.target.value)} />
@@ -940,7 +959,7 @@
 
   .tax-row {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr 1fr auto;
+    grid-template-columns: 1fr 1fr 1fr 1fr 1fr auto;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
     align-items: end;

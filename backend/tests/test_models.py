@@ -521,6 +521,40 @@ class TestTransactionTaxModels(unittest.TestCase):
         self.assertEqual(tt.tax_rate, 15.0)
         self.assertEqual(tt.tax_amount, 3.75)
 
+    def test_create_rejects_negative_tax_amount(self):
+        with self.assertRaises(ValidationError):
+            TransactionTaxCreate(
+                transaction_id=1,
+                tax_definition_id=42,
+                tax_amount=-3.75,
+                currency="USD",
+            )
+
+    def test_country_code_is_optional_and_normalized(self):
+        without = TransactionTaxCreate(
+            transaction_id=1,
+            tax_definition_id=42,
+            tax_amount=1.0,
+            currency="USD",
+        )
+        self.assertIsNone(without.country_code)
+        normalized = TransactionTaxCreate(
+            transaction_id=1,
+            tax_definition_id=42,
+            tax_amount=1.0,
+            currency="USD",
+            country_code=" es ",
+        )
+        self.assertEqual(normalized.country_code, "ES")
+        with self.assertRaises(ValidationError):
+            TransactionTaxCreate(
+                transaction_id=1,
+                tax_definition_id=42,
+                tax_amount=1.0,
+                currency="USD",
+                country_code="Spain",
+            )
+
     def test_response_requires_id(self):
         with self.assertRaises(ValidationError):
             TransactionTaxResponse(

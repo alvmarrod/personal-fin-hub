@@ -22,9 +22,9 @@ class TestMigrationRunner(unittest.TestCase):
 
         _run_migrations(self.conn)
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 38)
+        self.assertEqual(len(applied), 39)
         self.assertEqual(applied[0], "001_purchase_date")
-        self.assertEqual(applied[-1], "038_screener_lists")
+        self.assertEqual(applied[-1], "039_transaction_tax_country")
 
     def test_bootstrap_is_idempotent(self):
         from db.connection import _run_migrations
@@ -32,14 +32,14 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
         _run_migrations(self.conn)
         count = self.conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(count, 38)
+        self.assertEqual(count, 39)
 
     def test_run_migrations_reports_applied_versions(self):
         from db.connection import _run_migrations
 
         applied = _run_migrations(self.conn)
-        self.assertEqual(len(applied), 38)
-        self.assertEqual(applied[-1], "038_screener_lists")
+        self.assertEqual(len(applied), 39)
+        self.assertEqual(applied[-1], "039_transaction_tax_country")
 
         applied_again = _run_migrations(self.conn)
         self.assertEqual(applied_again, [])
@@ -64,8 +64,8 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
 
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 38)
-        self.assertEqual(applied[-1], "038_screener_lists")
+        self.assertEqual(len(applied), 39)
+        self.assertEqual(applied[-1], "039_transaction_tax_country")
 
     def test_020_converts_mixed_rows_during_bootstrap(self):
         from db.connection import _run_migrations
@@ -2067,3 +2067,70 @@ class TestScreenerListsMigration(unittest.TestCase):
         self.conn.execute("INSERT INTO screener_symbols (list_id, symbol) VALUES (?, 'AAPL')", (list_id,))
         with self.assertRaises(sqlite3.IntegrityError):
             self.conn.execute("INSERT INTO screener_symbols (list_id, symbol) VALUES (?, 'AAPL')", (list_id,))
+
+
+class TestTransactionTaxCountry(unittest.TestCase):
+    """Migration 039: country on applied taxes + the Local Tax definition."""
+
+    MODULE = "db.migrations.039_transaction_tax_country"
+
+    def _build(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(SCHEMA_PATH.read_text())
+        return conn
+
+    def _apply(self, conn):
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        mod.up(conn)
+        return mod
+
+    def test_adds_column_to_an_old_table(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(
+            """
+            CREATE TABLE tax_definitions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug TEXT NOT NULL UNIQUE,
+                ruleset_key TEXT,
+                name TEXT NOT NULL,
+                rate REAL,
+                year_start INTEGER
+            );
+            CREATE TABLE transaction_taxes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transaction_id INTEGER NOT NULL,
+                tax_definition_id INTEGER NOT NULL,
+                tax_rate REAL,
+                tax_amount REAL,
+                currency TEXT NOT NULL,
+                profile_id INTEGER
+            );
+            INSERT INTO transaction_taxes (transaction_id, tax_definition_id, tax_amount, currency)
+            VALUES (1, 1, 12.5, 'EUR');
+            """
+        )
+        mod = self._apply(conn)
+        self.assertTrue(mod.verify(conn))
+        row = conn.execute("SELECT country_code FROM transaction_taxes WHERE id = 1").fetchone()
+        self.assertIsNone(row["country_code"], "existing rows must not be guessed")
+        conn.close()
+
+    def test_seeds_local_tax_and_is_idempotent(self):
+        conn = self._build()
+        mod = self._apply(conn)
+        local = conn.execute("SELECT * FROM tax_definitions WHERE slug = 'local_tax'").fetchone()
+        self.assertIsNotNone(local)
+        self.assertEqual(local["name"], "Local Tax")
+        self.assertIsNone(local["ruleset_key"])
+        self.assertIsNone(local["rate"])
+
+        count = conn.execute("SELECT COUNT(*) FROM tax_definitions WHERE slug = 'local_tax'").fetchone()[0]
+        mod.up(conn)
+        again = conn.execute("SELECT COUNT(*) FROM tax_definitions WHERE slug = 'local_tax'").fetchone()[0]
+        self.assertEqual((count, again), (1, 1))
+        self.assertTrue(mod.verify(conn))
+        conn.close()

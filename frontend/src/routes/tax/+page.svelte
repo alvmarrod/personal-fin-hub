@@ -4,6 +4,7 @@
   import { t, locale } from '$lib/i18n/index.svelte';
   import { displayCurrency, setDisplayCurrency, currencySymbol, getSymbolFor } from '$lib/preferences/currency.svelte';
   import { formatAmount, formatDate, maskAmount } from '$lib/utils/format.svelte';
+  import { countryLabel } from '$lib/utils/countries.js';
   import { LoadingSpinner, EmptyState } from '$lib/components/index.js';
   import ChartCard from '$lib/components/ChartCard.svelte';
   import StackedBarChart from '$lib/components/charts/StackedBarChart.svelte';
@@ -262,6 +263,7 @@
                                 <thead>
                                   <tr>
                                     <th>{t('tax.taxes.name')}</th>
+                                    <th>{t('tax.taxes.country')}</th>
                                     <th class="num">{t('tax.taxes.computed')}</th>
                                     <th class="num">{t('tax.taxes.confirmed')}</th>
                                   </tr>
@@ -270,6 +272,7 @@
                                   {#each item.taxes as line (line.tax_definition_id)}
                                     <tr>
                                       <td>{line.name}</td>
+                                      <td>{line.country_code ? countryLabel(line.country_code, locale()) : '—'}</td>
                                       <td class="num">{formatMoney(line.computed, _currencySymbol)}</td>
                                       <td class="num">{line.confirmed == null ? '—' : formatMoney(line.confirmed, _currencySymbol)}</td>
                                     </tr>
