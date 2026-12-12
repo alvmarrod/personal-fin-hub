@@ -2,6 +2,21 @@
 
 All notable changes to the frontend service.
 
+## [0.51.0] — 2026-12-12
+
+### Added
+
+- **Number-input examples**: every numeric form field without an example now shows the supported format (`e.g. 1234.56`), including dividend gross/net, debt, strategy, retirement and tax-base fields.
+
+### Changed
+
+- **Pasted amounts**: number fields accept values in the user's number format (`1.234,56` or `1,234.56`) and normalize them to a dot decimal, independent of the display setting.
+
+### Fixed
+
+- **Typed decimals**: a comma in a number field is read as a decimal separator instead of being dropped, so `1234,56` no longer becomes `123456`.
+- **Zero amounts**: gross and net amounts of `0` are sent instead of being omitted from conversions and dividends.
+
 ## [0.50.0] — 2026-12-08
 
 ### Changed

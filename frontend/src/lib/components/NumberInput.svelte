@@ -1,8 +1,47 @@
 <script>
+  import { numberFormat } from '$lib/preferences/numberFormat.svelte';
+  import { normalizeNumberText } from '$lib/utils/numberInput.js';
+
   let { value = $bindable(''), placeholder = '', min, max, step, disabled = false, ...rest } = $props();
+  let input;
+
+  function setValue(next) {
+    input.value = next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // A comma means a decimal separator in both conventions and a space means a
+  // thousands separator. A native number input would drop the comma, so
+  // "1234,56" would silently become 123456.
+  function handleKeydown(event) {
+    if (event.key !== ',' && event.key !== ' ') return;
+    event.preventDefault();
+    if (event.key === ',' && input.value && !input.value.endsWith('.')) setValue(`${input.value}.`);
+  }
+
+  function handlePaste(event) {
+    const raw = event.clipboardData?.getData('text') ?? '';
+    event.preventDefault();
+    const normalized = normalizeNumberText(raw, numberFormat());
+    if (normalized !== null) setValue(normalized);
+  }
 </script>
 
-<input type="number" {placeholder} {min} {max} {step} {disabled} bind:value class="number-input" {...rest} />
+<input
+  type="number"
+  {placeholder}
+  {min}
+  {max}
+  {step}
+  {disabled}
+  bind:this={input}
+  bind:value
+  class="number-input"
+  title="Paste a value in your number format, or type it with a dot and no thousands separators."
+  onkeydown={handleKeydown}
+  onpaste={handlePaste}
+  {...rest}
+/>
 
 <style>
   .number-input {

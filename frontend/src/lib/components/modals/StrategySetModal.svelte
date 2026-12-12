@@ -71,7 +71,7 @@
       {#each STRATEGY_BUCKETS as bucket (bucket)}
         <div class="target-row">
           <label for="target-{bucket}">{t(`bucket.${bucket}`)}</label>
-          <NumberInput id="target-{bucket}" bind:value={targets[bucket]} min="0" max="100" step="0.01" />
+          <NumberInput id="target-{bucket}" bind:value={targets[bucket]} min="0" max="100" step="0.01" placeholder="e.g. 25" />
         </div>
       {/each}
     </fieldset>

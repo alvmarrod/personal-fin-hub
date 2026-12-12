@@ -531,7 +531,7 @@
       if (isFxConversion) {
         txData.payment_currency = paymentCurrency;
         if (fxRate) txData.fx_rate = parseFloat(fxRate);
-        if (grossAmount) txData.gross_amount = parseFloat(grossAmount);
+        if (grossAmount !== '' && grossAmount != null) txData.gross_amount = parseFloat(grossAmount);
       }
 
       // Add dividend fields
@@ -540,8 +540,8 @@
         txData.dividend_type = dividendType;
         if (recordDate) txData.record_date = recordDate;
         if (paymentDate) txData.payment_date = paymentDate;
-        if (grossAmount) txData.gross_amount = parseFloat(grossAmount);
-        if (netAmount) txData.net_amount = parseFloat(netAmount);
+        if (grossAmount !== '' && grossAmount != null) txData.gross_amount = parseFloat(grossAmount);
+        if (netAmount !== '' && netAmount != null) txData.net_amount = parseFloat(netAmount);
         if (dividendCurrency) txData.dividend_currency = dividendCurrency;
         if (dividendPaymentCurrency) txData.dividend_payment_currency = dividendPaymentCurrency;
         if (dividendFxRate) txData.dividend_fx_rate = parseFloat(dividendFxRate);
@@ -843,10 +843,10 @@
 
         <div class="form-row">
           <FormField label="Gross Amount">
-            <NumberInput bind:value={grossAmount} step="0.01" />
+            <NumberInput bind:value={grossAmount} step="0.01" placeholder="e.g. 1234.56" />
           </FormField>
           <FormField label="Net Amount">
-            <NumberInput bind:value={netAmount} step="0.01" />
+            <NumberInput bind:value={netAmount} step="0.01" placeholder="e.g. 1234.56" />
           </FormField>
         </div>
 
