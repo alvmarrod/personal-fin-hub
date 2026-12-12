@@ -32,19 +32,9 @@ The current model conflates several distinct concerns into a small, hardcoded se
 
 7. **Confirmed-vs-computed resolution stays uniform across every ruleset.** A confirmed row linked to a `tax_definitions` row replaces only the computed amount *for that specific definition* — never the item's total tax. If an operation is subject to two definitions (e.g. foreign withholding + local capital gains) and the user only confirms one, the other stays computed; they are resolved independently, not as a pair. "Crediting" a foreign withholding against Spain's savings-base tax is therefore not a resolution-layer behavior at all — it is a detail internal to Spain's own `tax_bases` formula, which reads the confirmed `foreign_withholding` row (by slug) as one of its own inputs, the same way it reads `bases`/`brackets` today.
 
-8. **Foreign withholding is deducted at the whole `tax_bases` level, per year — never attributed back to individual items.** Mirrors Spain's real Art. 80 LIRPF mechanism (the tipo medio efectivo applies to the undecomposed savings base):
+8. **No automatic double-taxation relief; confirmed taxes are informational.** Confirmed `transaction_taxes` amounts do not reduce the computed annual tax in any ruleset. `total_tax_owed = total_tax`, computed per decision 10 for progressive rulesets and `base × flat_rate` for flat ones. Countries do not interact: relief claimed manually from a government or institution is outside the app.
 
-    ```text
-    withholding = min(
-        Σ confirmed transaction_taxes amounts on any generic (ruleset_key = NULL)
-          tax_definitions row, for transactions whose fiscal_rule resolves to this
-          tax_bases row's ruleset + year, converted to display_currency,
-        total_tax
-    )
-    total_tax_owed = max(0, total_tax − withholding)
-    ```
-
-    Only applies when `computation = 'progressive'` — `computation = 'flat'` rulesets (Japan) keep today's full-substitution behavior for withholding, unaffected. `total_tax` is computed per decision 10 (chronological bracket attribution), not by a proportional split.
+    > Superseded: the earlier §17.9 withholding formula (`total_tax − min(sum of generic confirmed withholding, total_tax)`) was removed. See `doc/calculations/finance.md` §17.9.
 
 9. **Manually overriding the final combined `tax_owed` figure does not apply.** The user can still correct any individual confirmed `transaction_taxes` row (§17.11, unchanged) — including their own withholding — but cannot force the year's *combined*, post-withholding total to an arbitrary number. The withholding formula in decision 8 is the only way a confirmed row influences `tax_owed`. A separate retained-vs-computed comparison view (tracked separately) lets the user see any mismatch, but never lets them substitute the combined figure directly.
 
@@ -78,7 +68,7 @@ CREATE TABLE tax_base_rates (       -- only present when the parent's computatio
 
 CREATE TABLE tax_definitions (       -- per-operation taxes/levies (state impositions)
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    slug TEXT NOT NULL UNIQUE,     -- stable reference for tax_bases formulas, e.g. 'foreign_withholding'
+    slug TEXT NOT NULL UNIQUE,     -- tax type, e.g. 'foreign_withholding', 'local_tax', 'spain_itf'
     ruleset_key TEXT,              -- NULL = generic, not tied to one country (e.g. foreign withholding)
     name TEXT NOT NULL,
     rate REAL,                     -- NULL/0 = never auto-applies; user must enter a confirmed amount
@@ -92,6 +82,7 @@ CREATE TABLE broker_fee_definitions (  -- pure catalog, no formula
 
 -- Existing tables, extended:
 ALTER TABLE transaction_taxes ADD COLUMN tax_definition_id INTEGER REFERENCES tax_definitions(id);
+ALTER TABLE transaction_taxes ADD COLUMN country_code TEXT;  -- ISO 3166-1 alpha-2; NULL = not set
 -- tax_type (free-text) is superseded by tax_definition_id and removed once the migration completes.
 
 ALTER TABLE transaction_fees ADD COLUMN broker_fee_definition_id INTEGER REFERENCES broker_fee_definitions(id);
@@ -105,9 +96,12 @@ ALTER TABLE transaction_fees ADD COLUMN broker_fee_definition_id INTEGER REFEREN
 | `tax_base_categories` | `capital_gains`, `dividends`, `interest` → same base | `capital_gains`, `dividends`, `interest` → same base |
 | `tax_base_rates` | N ascending brackets (`from_amount`/`to_amount`/`rate` rows — exact values TBD at seeding) | — (flat, no brackets) |
 | `tax_definitions` | `slug='spain_itf'`, `ruleset_key='spain'`, `name="Tasa Tobin"`, `rate=<value TBD>` | — (none beyond the generic ones below) |
-| `tax_definitions` (generic) | `slug='foreign_withholding'`, `ruleset_key=NULL`, `rate=NULL` — usable by any ruleset's formula, always user-entered | same row, referenced by Japan's formula too |
+| `tax_definitions` (generic) | `slug='foreign_withholding'`, `ruleset_key=NULL`, `rate=NULL` — always user-entered | same row |
+| `tax_definitions` (generic) | `slug='local_tax'`, `ruleset_key=NULL`, `rate=NULL` — always user-entered; the country is chosen per applied tax | same row |
 
 A US-sourced interest payment while Japan is the active ruleset is not modeled as part of `tax_bases` at all — it is a `foreign_withholding` `tax_definitions` row on that one transaction, confirmed manually, exactly as Tasa Tobin is on a Spanish purchase.
+
+Country is recorded on the applied `transaction_taxes` row, not on the definition. A JP dividend under the Spain ruleset can carry ES foreign withholding, JP foreign withholding and JP local tax as three independent rows of the same catalog definitions.
 
 ## Out of scope
 

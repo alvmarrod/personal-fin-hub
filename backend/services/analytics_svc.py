@@ -34,6 +34,7 @@ from models import (
     CashFlowSummaryWithRates,
     CashFlowTransactionLine,
     CashFlowTransactionsResponse,
+    CountryTaxTotal,
     DashboardSummary,
     DividendLine,
     FeeSummaryLine,
@@ -1434,6 +1435,10 @@ def get_taxable_pnl_extended(
         total_tax_owed += result.total_tax_owed
         bucket["confirmed"] = dict(result.confirmed)
         bucket["total_confirmed"] = round(result.total_confirmed, 4)
+        bucket["confirmed_by_country"] = [
+            CountryTaxTotal(country_code=code, total=amount)
+            for code, amount in sorted(result.confirmed_by_country.items(), key=lambda pair: pair[0] or "")
+        ]
         if result.total_confirmed > 0:
             had_confirmed = True
         total_confirmed += result.total_confirmed
@@ -1449,6 +1454,7 @@ def get_taxable_pnl_extended(
                     tax_definition_id=r.tax_definition_id,
                     slug=r.slug,
                     name=r.name,
+                    country_code=r.country_code,
                     computed=r.computed,
                     confirmed=r.confirmed,
                 )

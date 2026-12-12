@@ -177,7 +177,7 @@ Operations that are designed but not yet implemented. These use cases define the
 
 - Annual tax computation and per-operation levies are both **data** (not code), replacing the `TaxModel` classes and the `tax_rates` table. See `doc/plans/tax_definitions_engine.md`.
 - `tax_bases`: one row per ruleset (+ optional `year_start`), declares `computation` (`progressive` or `flat`) and, for flat, the rate directly. `tax_base_categories` declares which income categories (`capital_gains`/`dividends`/`interest`) feed it — fixed per ruleset, not year-versioned. `tax_base_rates` holds bracket rows, only when `computation = 'progressive'`.
-- `tax_definitions`: per-operation taxes/levies (Tasa Tobin, foreign withholding), each with a stable `slug`, an optional `ruleset_key` (NULL = generic, e.g. foreign withholding), and a `rate` (NULL/0 = never auto-applies — always user-entered).
+- `tax_definitions`: per-operation taxes/levies (Tasa Tobin, foreign withholding, local tax), each with a stable `slug`, an optional `ruleset_key` (NULL = generic, e.g. foreign withholding), and a `rate` (NULL/0 = never auto-applies — always user-entered). The applied `transaction_taxes` row records the optional `country_code`; the definition itself is country-agnostic.
 - `broker_fee_definitions`: a parallel, ruleset-independent catalog (name only) for naming broker commissions — same CRUD pattern, no formula.
 - No profile-level overrides on any of these tables (unlike the old `tax_rates.profile_id`) — a user corrects a specific operation's amount via a confirmed `transaction_taxes` row (UC-50) instead, never the definition's own rate.
 - Initial rows seeded per ruleset (Spain `progressive` with its own bracket set, Japan `flat` with its own rate, `default` = copy of Spain) — exact rates/brackets TBD at seeding time, not specified in this document; migration applied (`021_tax_schema_v2`–`023_seed_tax_catalog`).
@@ -205,7 +205,7 @@ Operations that are designed but not yet implemented. These use cases define the
 - Items show: kind, instrument, date, taxable_amount, rule, tax_owed, and each linked `tax_definitions` row's own confirmed/computed resolution.
 - Year rows are expandable (inline drill-down) to show itemized transactions.
 
-Each item's own `tax_owed` is computed by where it falls chronologically as the year's brackets fill up (decision 10 in `doc/plans/tax_definitions_engine.md`), not by a proportional split. Foreign withholding is deducted from the year's `total_tax` only — pooled at the whole `tax_bases` row, never attributed back to individual items (decision 8). Manually overriding the final combined `tax_owed` does not apply (decision 9); the user can still correct any individual `transaction_taxes` row, never the combined total directly.
+Each item's own `tax_owed` is computed by where it falls chronologically as the year's brackets fill up (decision 10 in `doc/plans/tax_definitions_engine.md`), not by a proportional split. Confirmed taxes are informational and never reduce the computed annual tax; there is no automatic double-taxation relief between countries (decision 8). Manually overriding the final combined `tax_owed` does not apply (decision 9); the user can still correct any individual `transaction_taxes` row, never the combined total directly.
 
 **Entities affected**: `tax_bases` (read), `tax_definitions` (read), `transaction_taxes` (read), `transactions` (read), `fiscal_exemptions` (read)
 

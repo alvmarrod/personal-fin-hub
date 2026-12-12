@@ -74,16 +74,12 @@ Items (sells, dividends, interest) are ordered by `timestamp` ascending within t
   tax_owed[category] = Σ item_tax_owed of that category's items   # bottom-up, not a proportional split
   total_tax           = Σ tax_owed[category]
 
-  withholding = min(
-      Σ confirmed transaction_taxes amounts on any generic (ruleset_key = NULL)
-        tax_definitions row, for transactions whose fiscal_rule resolves to this
-        tax_bases row's ruleset + year, converted to display_currency,
-      total_tax
-  )
-  total_tax_owed = max(0, total_tax − withholding)
+  total_tax_owed = total_tax
 ```
 
-`withholding`/`total_tax_owed` exist only at the year level — `item_tax_owed` is never reduced by `withholding`. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
+Confirmed taxes are informational and never reduce the computed annual tax. There is no automatic double-taxation relief between countries. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
+
+Per fiscal year, `confirmed_by_country` lists `{ country_code, total }` in display currency (null = unset). The chart stacks the Computed bar on the ruleset country and the Confirmed bar per country; the expanded year shows the same split in a Country | Computed | Confirmed table.
 
 `apply_progressive(range, tax_base_rates)` walks brackets in ascending `from_amount` order: for each bracket, the portion of the range within `[from_amount, to_amount)` is taxed at that bracket's `rate`.
 
@@ -101,7 +97,7 @@ Confirmed (actual) tax is stored per transaction in `transaction_taxes`, each ro
 - `tax_amount` = the user-entered amount, specific to that one `tax_definitions` row on that one transaction.
 - Resolved per item, per definition — see §17.11. Not aggregated per category across the whole fiscal year the way the old `tax_type` vocabulary was.
 
-Overriding the final combined `tax_owed` figure does not apply — see decision 9 in `doc/plans/tax_definitions_engine.md` for the rationale. A confirmed row linked to a generic (`ruleset_key = NULL`) `tax_definitions` row also feeds the §17.9 withholding in `computation = 'progressive'` rulesets.
+Overriding the final combined `tax_owed` figure does not apply — see decision 9 in `doc/plans/tax_definitions_engine.md` for the rationale. Confirmed rows are reported separately and never change `total_tax_owed`.
 
 ### Tax resolution (§17.11)
 
@@ -112,9 +108,7 @@ computed  = rate × gross, if tax_definitions.rate is set, else 0
 confirmed = the transaction_taxes amount for this tax_definition_id, if a row exists, else null
 ```
 
-A confirmed row only ever overrides its own definition's amount. An item subject to two definitions (e.g. foreign withholding + a local levy) resolves each independently — confirming one never affects the other. This mirrors the app's existing auto-derive pattern (`net_amount` derived from `gross_amount × fx_rate`; `total_value` derived from `quantity × unit_price`).
-
-A confirmed row can serve two roles at once: it resolves its own line per the formula above, and — only when it is a generic (`ruleset_key = NULL`) withholding-type row on a `computation = 'progressive'` ruleset — it also feeds the §17.9 withholding total.
+A confirmed row only ever overrides its own definition's amount. An item subject to two definitions (e.g. foreign withholding + a local levy) resolves each independently — confirming one never affects the other. One line exists per definition + country, so ES and JP foreign withholding can coexist on one dividend; rows with the same pair are summed. Confirmed taxes never feed the computed `tax_owed`.
 
 **Note on write-time vs read-time**: Dividends' `taxable_base` is known at write time (gross amount), so confirmed tax could be auto-filled at creation. Sells' tax depends on FIFO cost basis + display-currency conversion + ruleset — all read-time. The form can still prefill an estimate for sells, but the authoritative number resolves at report time.
 

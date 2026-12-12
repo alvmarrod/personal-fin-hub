@@ -144,6 +144,7 @@ Attachment table linking the generated `FX_CONVERSION` that funds an `INVESTMENT
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT |
 | `transaction_id` | INTEGER | NOT NULL, REFERENCES transactions(id) |
 | `tax_definition_id` | INTEGER | NOT NULL, REFERENCES tax_definitions(id) — see `doc/plans/tax_definitions_engine.md` |
+| `country_code` | TEXT | NULL, ISO 3166-1 alpha-2 country that levied this applied tax. NULL = not set (legacy rows); the transaction editor warns |
 | `tax_rate` | REAL | |
 | `tax_amount` | REAL | |
 | `currency` | TEXT | NOT NULL, REFERENCES currencies(code) |
@@ -485,7 +486,7 @@ Only present when the parent `tax_bases.computation = 'progressive'`.
 | `rate` | REAL | NULL/0 = never auto-applies; computed as `rate × the operation's own gross amount` when set |
 | `year_start` | INTEGER | NULL = default/fallback for all years |
 
-Per-operation taxes/levies (state impositions — capital gains, dividends, Spain's Tasa Tobin, foreign withholding). Linked from `transaction_taxes.tax_definition_id`. See `doc/plans/tax_definitions_engine.md`.
+Per-operation taxes/levies (state impositions — capital gains, dividends, Spain's Tasa Tobin, foreign withholding, local tax). The definition is country-agnostic; the country is stored on the applied `transaction_taxes` row. Seeded slugs include `foreign_withholding`, `local_tax` and `spain_itf`. Linked from `transaction_taxes.tax_definition_id`. See `doc/plans/tax_definitions_engine.md`.
 
 ### broker_fee_definitions
 
@@ -530,7 +531,7 @@ Pure catalog, no formula — the user selects a named fee and enters its amount 
 
 - Denormalized schema optimized for analytics
 - Tax bases (`tax_bases` + `tax_base_categories` + `tax_base_rates`) and per-operation tax/fee definitions (`tax_definitions`, `broker_fee_definitions`) are user-editable data, not code — see `doc/plans/tax_definitions_engine.md`.
-- Dividend withholding is modeled as a generic `tax_definitions` row (`slug='foreign_withholding'`, `rate=NULL`) linked via `transaction_taxes.tax_definition_id` on dividend (`income_category='dividends'`) transactions — never auto-applied, always user-entered.
+- Dividend withholding is modeled as a generic `tax_definitions` row (`slug='foreign_withholding'`, `rate=NULL`) linked via `transaction_taxes.tax_definition_id` on dividend (`income_category='dividends'`) transactions — never auto-applied, always user-entered. A local levy uses the `local_tax` slug. The same definition can appear twice with different `country_code` values; confirmed taxes are informational and never reduce the computed annual tax. Migration `040_abs_transaction_tax_amount` normalizes legacy negative amounts with `ABS`.
 - portfolio_assets.is_active can be derived from transactions but denormalized for performance
 - portfolio_assets has no entity column: entity is transaction-level (`transactions.entity_id`). A single portfolio asset may hold buys at more than one entity. FIFO cost basis and position accounting run per `(portfolio_asset, entity)` (see `calculations/finance.md` §10); the asset's own row aggregates across its entities.
 - balance_snapshots anchor the cash balance of an (entity, cash_pocket) pair to a known value at a point in time. Cash pocket = `COALESCE(payment_currency, currency)` — the currency in which the cash actually lands. The snapshot's `amount` is the target balance at its `timestamp`; a signed `BALANCE_ADJUSTMENT` transaction (linked via `transactions.balance_snapshot_id`) reconciles the gap between the target and the transactions recorded before it. Injected (inferred-cash) adjustments are standalone (`balance_snapshot_id = NULL`) and attach to the same-day spends they fund through `balance_adjustment_links`; deleting the last linked spend deletes the adjustment. Spends persist their cash-handling choice in `cash_handling`.

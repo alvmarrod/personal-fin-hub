@@ -166,6 +166,10 @@ const ja: Record<string, string> = {
   'tax.items.taxes': '税',
   'tax.items.taxCount': '税 {count} 件',
   'tax.taxes.name': '名前',
+  'tax.taxes.country': '国',
+  'tax.byCountry': '国別',
+  'tax.byCountryHint': '計算税は適用される税制の国に帰属します。国が付くのは確定税のみです。',
+  'tax.notSet': '未設定',
   'tax.taxes.computed': '計算値',
   'tax.taxes.confirmed': '確定値',
   'tax.items.category.capitalGains': 'キャピタルゲイン',
@@ -208,7 +212,7 @@ const ja: Record<string, string> = {
   'taxBases.category.interest': '利息',
 
   'taxDefinitions.title': '税の定義',
-  'taxDefinitions.description': 'Tasa Tobin や外国源泉徴収など、取引ごとの税や賦課金です。売却と配当に適用されます。',
+  'taxDefinitions.description': 'Tasa Tobin、外国源泉徴収、地方税など、取引ごとの税や賦課金です。売却と配当に適用されます。',
   'taxDefinitions.add': '定義を追加',
   'taxDefinitions.addTitle': '税の定義を追加',
   'taxDefinitions.editTitle': '税の定義を編集',
@@ -1508,6 +1512,9 @@ const ja: Record<string, string> = {
   'modals.dividendFxRate': '配当の為替レート',
   'modals.removeFee': '手数料を削除',
   'modals.removeTax': '税を削除',
+  'modals.taxCountryPlaceholder': '国を選択...',
+  'modals.taxCountryMissing': '国が設定されていません。この税を課した国を選択してください。',
+  'modals.taxNegativeRemoved': '税額は負の値にできません。符号を削除しました。',
 
   // Profiles
   'profiles.pickerTitle': 'Fin Hub へようこそ',

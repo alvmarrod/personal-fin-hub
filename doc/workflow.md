@@ -443,7 +443,7 @@ All FK checks are performed by `_resolve_fks()` in `transaction_svc` before INSE
 | 1 | — | `_resolve_fks` for the transaction |
 | 2 | `transactions` | INSERT transaction |
 | 3 | `transaction_fees` | For each fee: INSERT with `transaction_id = new tx.id` |
-| 4 | `transaction_taxes` | For each tax: INSERT with `transaction_id = new tx.id` |
+| 4 | `transaction_taxes` | For each tax: INSERT with `transaction_id = new tx.id`, `country_code` (nullable) and a non-negative `tax_amount` |
 | 5 | — | `commit()` |
 
 ### Atomicity
@@ -608,7 +608,11 @@ editor must be available for `income_category = 'dividends'` transactions, not o
 `INVESTMENT_BUY`/`INVESTMENT_SELL`. UC-10's Constraints section
 (`doc/uc_2_core_transactions.md`) assumes a dividend can carry a
 `transaction_taxes` row linked to the generic `foreign_withholding`
-`tax_definitions` slug — the form-level gate must not prevent that.
+`tax_definitions` slug — the form-level gate must not prevent that. Each tax row
+also selects the country that levied it (from the full ISO list); the country is
+optional so legacy rows can load, and the editor warns while it is unset. The
+same definition may appear twice with different countries (ES and JP foreign
+withholding). Tax amounts are positive only.
 
 #### 6.2 Modal editors (Add / Edit Transaction modals)
 

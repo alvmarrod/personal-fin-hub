@@ -4,6 +4,8 @@
   import { t, locale } from '$lib/i18n/index.svelte';
   import { displayCurrency, setDisplayCurrency, currencySymbol, getSymbolFor } from '$lib/preferences/currency.svelte';
   import { formatAmount, formatDate, maskAmount } from '$lib/utils/format.svelte';
+  import { countryLabel } from '$lib/utils/countries.js';
+  import { countryColors, countrySplit, rulesetCountry } from '$lib/utils/taxView.js';
   import { LoadingSpinner, EmptyState } from '$lib/components/index.js';
   import ChartCard from '$lib/components/ChartCard.svelte';
   import StackedBarChart from '$lib/components/charts/StackedBarChart.svelte';
@@ -64,13 +66,47 @@
     expandedItem = expandedItem === transactionId ? null : transactionId;
   }
 
-  const chartData = $derived(taxable
-    ? {
-        labels: taxable.fiscal_years.map((y) => String(y.fiscal_year)),
-        computed: taxable.fiscal_years.map((y) => y.total_tax_owed ?? 0),
-        confirmed: taxable.fiscal_years.map((y) => y.total_confirmed ?? 0),
+  const chartData = $derived.by(() => {
+    if (!taxable) return null;
+    const years = taxable.fiscal_years;
+    const colors = countryColors(years, taxable.ruleset);
+    const computedCountry = rulesetCountry(taxable.ruleset);
+    const datasets = [
+      {
+        label: computedCountry
+          ? `${t('tax.reconciliation.computed')} · ${countryLabel(computedCountry, locale())}`
+          : t('tax.reconciliation.computed'),
+        data: years.map((y) => y.total_tax_owed ?? 0),
+        color: computedCountry ? colors.get(computedCountry) : colors.get(null),
+        stack: 'computed',
+      },
+    ];
+    const confirmedCodes = new Set();
+    for (const year of years) {
+      for (const entry of year.confirmed_by_country ?? []) confirmedCodes.add(entry.country_code ?? null);
+    }
+    if (confirmedCodes.size === 0) {
+      datasets.push({
+        label: t('tax.reconciliation.confirmed'),
+        data: years.map((y) => y.total_confirmed ?? 0),
+        color: colors.get(null),
+        stack: 'confirmed',
+      });
+    } else {
+      const sorted = [...confirmedCodes].sort((a, b) => (a ?? 'zz').localeCompare(b ?? 'zz'));
+      for (const code of sorted) {
+        datasets.push({
+          label: `${t('tax.reconciliation.confirmed')} · ${code ? countryLabel(code, locale()) : t('tax.notSet')}`,
+          data: years.map(
+            (y) => (y.confirmed_by_country ?? []).find((entry) => (entry.country_code ?? null) === code)?.total ?? 0,
+          ),
+          color: colors.get(code) ?? colors.get(null),
+          stack: 'confirmed',
+        });
       }
-    : null);
+    }
+    return { labels: years.map((y) => String(y.fiscal_year)), datasets };
+  });
 
   function taxCategoryKey(cat) {
     return cat === 'capital_gains' ? 'capitalGains' : cat;
@@ -132,12 +168,9 @@
       <ChartCard title={t('tax.reconciliationTitle')}>
         <StackedBarChart
           labels={chartData.labels}
-          stacked={false}
+          stacked={true}
           currencySymbol={_currencySymbol}
-          datasets={[
-            { label: t('tax.reconciliation.computed'), data: chartData.computed },
-            { label: t('tax.reconciliation.confirmed'), data: chartData.confirmed },
-          ]}
+          datasets={chartData.datasets}
         />
       </ChartCard>
     </div>
@@ -200,8 +233,33 @@
             <td class="num">{year.num_dividends}</td>
           </tr>
           {#if expandedYear === year.fiscal_year && year.items?.length > 0}
+            {@const split = countrySplit(year, ruleset)}
             <tr class="items-row">
               <td colspan="7">
+                {#if split.length > 0}
+                  <div class="country-split">
+                    <h4>{t('tax.byCountry')}</h4>
+                    <table class="taxes-table">
+                      <thead>
+                        <tr>
+                          <th>{t('tax.taxes.country')}</th>
+                          <th class="num">{t('tax.taxes.computed')}</th>
+                          <th class="num">{t('tax.taxes.confirmed')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {#each split as row (row.country_code ?? 'unset')}
+                          <tr>
+                            <td>{row.country_code ? countryLabel(row.country_code, locale()) : t('tax.notSet')}</td>
+                            <td class="num">{row.computed == null ? '—' : formatMoney(row.computed, _currencySymbol)}</td>
+                            <td class="num">{row.confirmed ? formatMoney(row.confirmed, _currencySymbol) : '—'}</td>
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                    <p class="field-hint">{t('tax.byCountryHint')}</p>
+                  </div>
+                {/if}
                 <div class="items-table-wrap">
                   <table class="items-table">
                     <thead>
@@ -262,6 +320,7 @@
                                 <thead>
                                   <tr>
                                     <th>{t('tax.taxes.name')}</th>
+                                    <th>{t('tax.taxes.country')}</th>
                                     <th class="num">{t('tax.taxes.computed')}</th>
                                     <th class="num">{t('tax.taxes.confirmed')}</th>
                                   </tr>
@@ -270,6 +329,7 @@
                                   {#each item.taxes as line (line.tax_definition_id)}
                                     <tr>
                                       <td>{line.name}</td>
+                                      <td>{line.country_code ? countryLabel(line.country_code, locale()) : '—'}</td>
                                       <td class="num">{formatMoney(line.computed, _currencySymbol)}</td>
                                       <td class="num">{line.confirmed == null ? '—' : formatMoney(line.confirmed, _currencySymbol)}</td>
                                     </tr>
@@ -424,6 +484,21 @@
   .items-row td {
     padding: 0 !important;
     border-bottom: 1px solid var(--color-border);
+  }
+
+  .country-split {
+    margin-bottom: var(--space-4);
+  }
+
+  .country-split h4 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--font-size-sm);
+  }
+
+  .field-hint {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    margin: var(--space-2) 0 0;
   }
 
   .items-table-wrap {

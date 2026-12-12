@@ -221,7 +221,6 @@ class TestComputeFiscalYear(unittest.TestCase):
         self.assertAlmostEqual(result.tax_owed["capital_gains"], 80 * 0.20315, places=4)
         self.assertAlmostEqual(result.tax_owed["dividends"], 200 * 0.20315, places=4)
         self.assertAlmostEqual(result.total_tax_owed, 280 * 0.20315, places=4)
-        self.assertEqual(result.withholding, 0.0)
 
     def test_no_base_yields_graceful_zeros(self):
         result = self._fiscal([item(1, "capital_gains", "2025-06-15", 80.0, 80.0, "spain")], base=None)
@@ -238,9 +237,9 @@ class TestComputeFiscalYear(unittest.TestCase):
         self.assertEqual(result.total_tax_owed, 0.0)
         self.assertEqual(result.per_item[0].tax_owed, 0.0)
 
-    def test_withholding_generic_definition(self):
-        # Generic (ruleset_key NULL) definition carries the year-level
-        # withholding source; 11.11 reduces total but not per-item core tax.
+    def test_confirmed_generic_definition_is_informational(self):
+        # Confirmed taxes no longer reduce the computed annual tax; they only
+        # surface as confirmed amounts (§17.11).
         gen_id = self.conn.execute("INSERT INTO tax_definitions (slug, name) VALUES ('generic', 'Generic')").lastrowid
         items = [item(1, "capital_gains", "2025-06-15", 80.0, 80.0, "spain")]
         base = seed_tax_base(self.conn, "spain", "progressive", brackets=SPAIN_BRACKETS)
@@ -259,11 +258,13 @@ class TestComputeFiscalYear(unittest.TestCase):
             "EUR",
         )
         self.assertAlmostEqual(result.total_tax, 15.2, places=4)
-        self.assertAlmostEqual(result.withholding, 11.11, places=4)
-        self.assertAlmostEqual(result.total_tax_owed, 4.09, places=4)
+        self.assertAlmostEqual(result.total_tax_owed, 15.2, places=4)
         self.assertEqual(result.per_item[0].tax_owed, 15.2)
+        generic = next(t for t in result.per_item[0].taxes if t.slug == "generic")
+        self.assertEqual(generic.confirmed, 11.11)
+        self.assertEqual(generic.computed, 0.0)
 
-    def test_withholding_capped_at_total_tax(self):
+    def test_confirmed_tax_never_reduces_total(self):
         gen_id = self.conn.execute("INSERT INTO tax_definitions (slug, name) VALUES ('generic', 'Generic')").lastrowid
         items = [item(1, "capital_gains", "2025-06-15", 80.0, 80.0, "spain")]
         base = seed_tax_base(self.conn, "spain", "progressive", brackets=SPAIN_BRACKETS)
@@ -281,10 +282,10 @@ class TestComputeFiscalYear(unittest.TestCase):
             _convert_factory(),
             "EUR",
         )
-        self.assertEqual(result.total_tax_owed, 0.0)
+        self.assertAlmostEqual(result.total_tax_owed, 15.2, places=4)
 
-    def test_ruleset_scoped_definition_not_withheld(self):
-        # A ruleset-scoped definition is per-item tax, never year-level withholding.
+    def test_ruleset_scoped_definition_is_not_a_withholding(self):
+        # A ruleset-scoped definition is a per-item tax, not a withholding.
         def_id = self.conn.execute(
             "INSERT INTO tax_definitions (slug, name, ruleset_key, rate) VALUES ('spain_levy', 'Spain Levy', 'spain', 0.005)"
         ).lastrowid
@@ -304,8 +305,57 @@ class TestComputeFiscalYear(unittest.TestCase):
             _convert_factory(),
             "EUR",
         )
-        self.assertEqual(result.withholding, 0.0)
-        self.assertEqual(result.total_tax_owed, 15.2)
+        self.assertAlmostEqual(result.total_tax_owed, 15.2, places=4)
+
+    def test_same_definition_per_country_resolves_independently(self):
+        gen_id = self.conn.execute(
+            "INSERT INTO tax_definitions (slug, name) VALUES ('foreign_withholding', 'Foreign Withholding')"
+        ).lastrowid
+        items = [item(1, "dividends", "2025-08-01", 200.0, 200.0, "spain")]
+        base = seed_tax_base(self.conn, "spain", "progressive", brackets=SPAIN_BRACKETS)
+        self.conn.executemany(
+            "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, country_code, tax_amount, currency)"
+            " VALUES (?, ?, ?, ?, 'EUR')",
+            [(1, gen_id, "ES", 40.0), (1, gen_id, "JP", 25.0), (1, gen_id, "JP", 5.0)],
+        )
+        result = compute_fiscal_year(
+            items,
+            dict(self.conn.execute("SELECT * FROM tax_bases WHERE id = ?", (base,)).fetchone()),
+            get_base_categories(self.conn, base),
+            get_base_rates(self.conn, base),
+            get_tax_definitions(self.conn),
+            get_confirmed_tax_map(self.conn),
+            _convert_factory(),
+            "EUR",
+        )
+        lines = sorted(result.per_item[0].taxes, key=lambda t: t.country_code or "")
+        self.assertEqual([(t.country_code, t.confirmed) for t in lines], [("ES", 40.0), ("JP", 30.0)])
+        self.assertAlmostEqual(result.total_confirmed, 70.0, places=4)
+        self.assertEqual(result.confirmed_by_country, {"ES": 40.0, "JP": 30.0})
+        self.assertAlmostEqual(result.total_tax_owed, 38.0, places=4)
+
+    def test_confirmed_by_country_includes_unset_country(self):
+        gen_id = self.conn.execute(
+            "INSERT INTO tax_definitions (slug, name) VALUES ('local_tax', 'Local Tax')"
+        ).lastrowid
+        items = [item(1, "dividends", "2025-08-01", 200.0, 200.0, "spain")]
+        base = seed_tax_base(self.conn, "spain", "progressive", brackets=SPAIN_BRACKETS)
+        self.conn.executemany(
+            "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, country_code, tax_amount, currency)"
+            " VALUES (?, ?, ?, ?, 'EUR')",
+            [(1, gen_id, "JP", 12.5), (1, gen_id, None, 2.5)],
+        )
+        result = compute_fiscal_year(
+            items,
+            dict(self.conn.execute("SELECT * FROM tax_bases WHERE id = ?", (base,)).fetchone()),
+            get_base_categories(self.conn, base),
+            get_base_rates(self.conn, base),
+            get_tax_definitions(self.conn),
+            get_confirmed_tax_map(self.conn),
+            _convert_factory(),
+            "EUR",
+        )
+        self.assertEqual(result.confirmed_by_country, {"JP": 12.5, None: 2.5})
 
     def test_per_definition_taxes_resolution(self):
         def_id = self.conn.execute(
@@ -441,7 +491,7 @@ class TestComputeFiscalYear(unittest.TestCase):
         with patch("db.queries._pid", return_value=3):
             confirmed = get_confirmed_tax_map(self.conn)
         # profile_id 4 != active 3 → excluded; only the active profile's 5.0 row remains.
-        self.assertEqual(sorted(r["tax_amount"] for r in [confirmed[(1, gen_id)]]), [5.0])
+        self.assertEqual([r["tax_amount"] for r in confirmed[(1, gen_id)]], [5.0])
 
 
 if __name__ == "__main__":

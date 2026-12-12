@@ -173,7 +173,7 @@
     </FormField>
     {#if computation === 'flat'}
       <FormField label={t('taxBases.flatRate')} required>
-        <TextInput bind:value={flatRate} type="number" step="0.0001" min="0" max="1" aria-label={t('taxBases.flatRate')} />
+        <TextInput bind:value={flatRate} type="number" step="0.0001" min="0" max="1" placeholder="e.g. 0.19" aria-label={t('taxBases.flatRate')} />
       </FormField>
     {:else}
       <FormField label={t('taxBases.brackets')} required>

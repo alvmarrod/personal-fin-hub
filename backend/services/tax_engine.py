@@ -7,8 +7,10 @@ catalog (``tax_bases``/``tax_base_categories``/``tax_base_rates``/
   - per-category ``tax_owed`` (progressive: chronological bracket
     attribution per decision 10; flat: ``base × flat_rate``)
   - per-item core tax (§17.12)
-  - year-level withholding for progressive rulesets (decision 8)
   - per-definition ``computed``/``confirmed`` resolution (§17.11)
+
+Confirmed taxes are informational: they never reduce the computed annual tax.
+There is no automatic double-taxation relief between countries (yet).
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ class TaxDefinitionResult:
     tax_definition_id: int
     slug: str
     name: str
+    country_code: str | None
     computed: float
     confirmed: float | None = None
 
@@ -57,11 +60,11 @@ class FiscalYearTaxResult:
     tax_owed: dict[str, float]
     base: float
     total_tax: float
-    withholding: float
     total_tax_owed: float
     combined_base: float | None
     confirmed: dict[str, float] = field(default_factory=dict)  # per-category, display currency
     total_confirmed: float = 0.0
+    confirmed_by_country: dict[str | None, float] = field(default_factory=dict)  # display currency
     per_item: list[ItemTaxResult] = field(default_factory=list)
 
 
@@ -102,14 +105,21 @@ def get_tax_definitions(conn) -> list[dict]:
     return [dict(r) for r in rows]
 
 
-def get_confirmed_tax_map(conn) -> dict[tuple[int, int], dict]:
-    """Map ``(transaction_id, tax_definition_id)`` → confirmed row (profile-scoped)."""
+def get_confirmed_tax_map(conn) -> dict[tuple[int, int], list[dict]]:
+    """Map ``(transaction_id, tax_definition_id)`` → confirmed rows (profile-scoped).
+
+    A value is a list because the same definition may be applied to one
+    transaction for several countries (e.g. ES and JP foreign withholding).
+    """
     rows = conn.execute(
-        "SELECT transaction_id, tax_definition_id, tax_amount, currency FROM transaction_taxes"
+        "SELECT transaction_id, tax_definition_id, country_code, tax_amount, currency FROM transaction_taxes"
         " WHERE tax_definition_id IS NOT NULL" + queries._profile_clause(conn),
         queries._profile_params(conn),
     ).fetchall()
-    return {(r["transaction_id"], r["tax_definition_id"]): dict(r) for r in rows}
+    grouped: dict[tuple[int, int], list[dict]] = {}
+    for row in rows:
+        grouped.setdefault((row["transaction_id"], row["tax_definition_id"]), []).append(dict(row))
+    return grouped
 
 
 def apply_progressive(range_start: float, range_end: float, bands: list[TaxBand]) -> float:
@@ -126,18 +136,13 @@ def apply_progressive(range_start: float, range_end: float, bands: list[TaxBand]
     return round(tax, 4)
 
 
-def _withholding(confirmed_generic: float, total_tax: float) -> float:
-    """Year-level withholding (§17.9/decision 8)."""
-    return max(0.0, total_tax - min(confirmed_generic, total_tax))
-
-
 def compute_fiscal_year(
     items: list[dict],
     base: dict | None,
     categories: list[str],
     bands: list[TaxBand],
     definitions: list[dict],
-    confirmed: dict[tuple[int, int], dict],
+    confirmed: dict[tuple[int, int], list[dict]],
     convert: Convert,
     display_currency: str,
 ) -> FiscalYearTaxResult:
@@ -149,8 +154,17 @@ def compute_fiscal_year(
     """
     per_item: dict[int, ItemTaxResult] = {}
 
-    def _resolve_item_taxes(item: dict) -> list[TaxDefinitionResult]:
+    def _resolve_item_taxes(item: dict) -> tuple[list[TaxDefinitionResult], float, dict[str | None, float]]:
+        """Return this item's tax lines, confirmed total and confirmed-by-country.
+
+        One line per definition + country. A rate-bearing definition that has
+        confirmed rows keeps its computed amount on each country line (it is
+        informational); without confirmed rows it emits one line with no
+        country. Same definition + country rows are summed.
+        """
         out: list[TaxDefinitionResult] = []
+        confirmed_display = 0.0
+        by_country_total: dict[str | None, float] = {}
         for d in definitions:
             rate = d.get("rate")
             applies = (
@@ -158,42 +172,61 @@ def compute_fiscal_year(
                 and rate > 0
                 and (d.get("ruleset_key") is None or d["ruleset_key"] == item["fiscal_rule"])
             )
-            confirmed_row = confirmed.get((item["transaction_id"], d["id"]))
-            confirmed_amt = confirmed_row["tax_amount"] if confirmed_row else None
-            if not applies and confirmed_amt is None:
-                continue
+            rows = confirmed.get((item["transaction_id"], d["id"]), [])
             computed = round(rate * item["native_amount"], 4) if applies else 0.0
-            out.append(
-                TaxDefinitionResult(
-                    tax_definition_id=d["id"],
-                    slug=d["slug"],
-                    name=d["name"],
-                    computed=computed,
-                    confirmed=confirmed_amt,
+            if rows:
+                by_country: dict[str | None, list[dict]] = {}
+                for row in rows:
+                    country = row.get("country_code")
+                    by_country.setdefault(country, []).append(row)
+                    converted = convert(row["tax_amount"], row["currency"], item["timestamp"])
+                    confirmed_display += converted
+                    by_country_total[country] = round(by_country_total.get(country, 0.0) + converted, 4)
+                for country in sorted(by_country, key=lambda code: code or ""):
+                    group = by_country[country]
+                    out.append(
+                        TaxDefinitionResult(
+                            tax_definition_id=d["id"],
+                            slug=d["slug"],
+                            name=d["name"],
+                            country_code=country,
+                            computed=computed,
+                            confirmed=round(sum(r["tax_amount"] for r in group), 4),
+                        )
+                    )
+            elif applies:
+                out.append(
+                    TaxDefinitionResult(
+                        tax_definition_id=d["id"],
+                        slug=d["slug"],
+                        name=d["name"],
+                        country_code=None,
+                        computed=computed,
+                        confirmed=None,
+                    )
                 )
-            )
-        return out
+        return out, confirmed_display, by_country_total
 
     # Per-definition resolution is independent of the base (§17.11/§17.12):
     # a confirmed row on a naive definition is meaningful even when the year
     # has no configured tax_bases row. Resolve it once for every item, then
     # let the base branch fill in the bracket-attributed core tax.
     confirmed_by_cat: dict[str, float] = {}
+    confirmed_by_country: dict[str | None, float] = {}
     for item in items:
-        taxes = _resolve_item_taxes(item)
+        taxes, confirmed_display, by_country = _resolve_item_taxes(item)
+        for country, amount in by_country.items():
+            confirmed_by_country[country] = round(confirmed_by_country.get(country, 0.0) + amount, 4)
         per_item[item["transaction_id"]] = ItemTaxResult(
             transaction_id=item["transaction_id"],
             category=item["category"],
             tax_owed=0.0,
             taxes=taxes,
         )
-        for t in taxes:
-            if t.confirmed is None:
-                continue
-            crate = confirmed.get((item["transaction_id"], t.tax_definition_id))
-            currency = crate["currency"] if crate else item["currency"]
-            converted = convert(t.confirmed, currency, item["timestamp"])
-            confirmed_by_cat[item["category"]] = round(confirmed_by_cat.get(item["category"], 0.0) + converted, 4)
+        if confirmed_display:
+            confirmed_by_cat[item["category"]] = round(
+                confirmed_by_cat.get(item["category"], 0.0) + confirmed_display, 4
+            )
     total_confirmed = round(sum(confirmed_by_cat.values()), 4)
 
     if base is None:
@@ -201,11 +234,11 @@ def compute_fiscal_year(
             tax_owed={},
             base=0.0,
             total_tax=0.0,
-            withholding=0.0,
             total_tax_owed=0.0,
             combined_base=None,
             confirmed=confirmed_by_cat,
             total_confirmed=total_confirmed,
+            confirmed_by_country=confirmed_by_country,
             per_item=[per_item[i["transaction_id"]] for i in items],
         )
 
@@ -231,21 +264,7 @@ def compute_fiscal_year(
             tax_owed[entry.category] = round(tax_owed.get(entry.category, 0.0) + entry.tax_owed, 4)
         total_tax = round(sum(tax_owed.values()), 4)
 
-        # Year-level withholding (decision 8): confirmed amounts on generic
-        # (ruleset_key IS NULL) definitions for transactions whose fiscal_rule
-        # resolves to this base's ruleset, converted to display_currency.
-        generic_confirmed = 0.0
-        for item in in_base:
-            if item.get("fiscal_rule") != base["ruleset_key"]:
-                continue
-            for d in definitions:
-                if d.get("ruleset_key") is not None:
-                    continue
-                crate = confirmed.get((item["transaction_id"], d["id"]))
-                if crate:
-                    generic_confirmed += convert(crate["tax_amount"], crate["currency"], item["timestamp"])
-        withholding = round(min(generic_confirmed, total_tax), 4)
-        total_tax_owed = round(max(0.0, total_tax - withholding), 4)
+        total_tax_owed = total_tax
         combined_base = base_total
     else:
         tax_owed = {}
@@ -260,7 +279,6 @@ def compute_fiscal_year(
             entry = per_item[tid]
             tax_owed[entry.category] = round(tax_owed.get(entry.category, 0.0) + entry.tax_owed, 4)
         total_tax = round(sum(tax_owed.values()), 4)
-        withholding = 0.0
         total_tax_owed = total_tax
         combined_base = None
 
@@ -272,10 +290,10 @@ def compute_fiscal_year(
         tax_owed=tax_owed,
         base=base_total,
         total_tax=total_tax,
-        withholding=withholding,
         total_tax_owed=total_tax_owed,
         combined_base=combined_base,
         confirmed=confirmed_by_cat,
         total_confirmed=total_confirmed,
+        confirmed_by_country=confirmed_by_country,
         per_item=items_out,
     )

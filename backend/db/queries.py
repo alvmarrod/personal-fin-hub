@@ -1296,10 +1296,11 @@ def create_tax(
     tax_amount: float,
     currency: str,
     tax_rate: float | None = None,
+    country_code: str | None = None,
 ) -> int:
     cursor = conn.execute(
-        "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, tax_rate, tax_amount, currency, profile_id) VALUES (?, ?, ?, ?, ?, ?)",
-        (transaction_id, tax_definition_id, tax_rate, tax_amount, currency, _pid(conn)),
+        "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, country_code, tax_rate, tax_amount, currency, profile_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (transaction_id, tax_definition_id, country_code, tax_rate, tax_amount, currency, _pid(conn)),
     )
     return _lastrowid(cursor)
 
@@ -1342,11 +1343,13 @@ def update_tax(
     tax_amount: float,
     currency: str,
     tax_rate: float | None = None,
+    country_code: str | None = None,
 ) -> bool:
     cursor = conn.execute(
-        "UPDATE transaction_taxes SET transaction_id = ?, tax_definition_id = ?, tax_rate = ?, tax_amount = ?, currency = ? WHERE id = ?"
+        "UPDATE transaction_taxes SET transaction_id = ?, tax_definition_id = ?, country_code = ?, tax_rate = ?, tax_amount = ?, currency = ? WHERE id = ?"
         + _profile_clause(conn),
-        (transaction_id, tax_definition_id, tax_rate, tax_amount, currency, tax_id) + _profile_params(conn),
+        (transaction_id, tax_definition_id, country_code, tax_rate, tax_amount, currency, tax_id)
+        + _profile_params(conn),
     )
     return cursor.rowcount > 0
 

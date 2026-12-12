@@ -2,6 +2,23 @@
 
 All notable changes to the backend service.
 
+## [0.43.0] — 2026-12-12
+
+### Added
+
+- **Tax country**: `transaction_taxes.country_code` records the country that levied an applied tax (ISO 3166-1 alpha-2, nullable). `tax_definitions` stay country-agnostic. Migration `039_transaction_tax_country` adds the column and seeds the `local_tax` definition.
+- **Confirmed taxes by country**: `GET /analytics/taxable-pnl-extended` returns `confirmed_by_country` per fiscal year as `{ country_code, total }` (display currency; null = unset).
+- **Transaction tax API**: create, update and full-transaction payloads and responses carry `country_code`; the analytics per-item tax line includes it.
+
+### Changed
+
+- **No automatic tax netting**: confirmed taxes are informational and never reduce the computed annual tax. There is no automatic double-taxation relief between countries. This replaces the §17.9 withholding deduction.
+
+### Fixed
+
+- **Negative tax amounts**: `tax_amount` must be zero or positive; negative payloads are rejected with 422.
+- **Legacy negative amounts**: migration `040_abs_transaction_tax_amount` converts historical negative tax amounts to their absolute value.
+
 ## [0.42.0] — 2026-12-03
 
 ### Added

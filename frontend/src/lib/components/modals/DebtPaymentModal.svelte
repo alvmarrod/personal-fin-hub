@@ -127,7 +127,7 @@
       <Select bind:value={entityId} options={entityOptions} />
     </FormField>
     <FormField label={t('common.amount')} required>
-      <NumberInput bind:value={amount} min="0" step="0.01" />
+      <NumberInput bind:value={amount} min="0" step="0.01" placeholder="e.g. 350.25" />
     </FormField>
     <label class="check">
       <input type="checkbox" bind:checked={principalOnly} />
@@ -140,19 +140,19 @@
     {#if advanced}
       <div class="grid">
         <FormField label={t('debt.principalPart')}>
-          <NumberInput bind:value={principalAmount} min="0" step="0.01" />
+          <NumberInput bind:value={principalAmount} min="0" step="0.01" placeholder="e.g. 300" />
         </FormField>
         <FormField label={t('debt.interestPart')}>
-          <NumberInput bind:value={interestAmount} min="0" step="0.01" />
+          <NumberInput bind:value={interestAmount} min="0" step="0.01" placeholder="e.g. 50.25" />
         </FormField>
         <FormField label={t('debt.fees')}>
-          <NumberInput bind:value={fees} min="0" step="0.01" />
+          <NumberInput bind:value={fees} min="0" step="0.01" placeholder="e.g. 0" />
         </FormField>
         <FormField label={t('debt.insurance')}>
-          <NumberInput bind:value={insurance} min="0" step="0.01" />
+          <NumberInput bind:value={insurance} min="0" step="0.01" placeholder="e.g. 0" />
         </FormField>
         <FormField label={t('debt.other')}>
-          <NumberInput bind:value={other} min="0" step="0.01" />
+          <NumberInput bind:value={other} min="0" step="0.01" placeholder="e.g. 0" />
         </FormField>
       </div>
     {/if}

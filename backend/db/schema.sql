@@ -165,6 +165,7 @@ CREATE TABLE transaction_taxes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     transaction_id INTEGER NOT NULL REFERENCES transactions(id),
     tax_definition_id INTEGER NOT NULL REFERENCES tax_definitions(id),
+    country_code TEXT,
     tax_rate REAL,
     tax_amount REAL,
     currency TEXT NOT NULL REFERENCES currencies(code),

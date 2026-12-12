@@ -28,6 +28,7 @@
 ## Tax Reconciliation Chart
 
 - Grouped bar chart: one pair of bars per fiscal year — **Computed** (`total_tax_owed`) and **Confirmed** (`total_confirmed`), in the selected display currency.
+- Each bar is stacked by country: Computed has one segment for the ruleset country (`spain` → ES, `japan` → JP, otherwise "Not set"); Confirmed has one segment per `confirmed_by_country` entry. A country keeps the same color in both bars; unset is neutral gray.
 - X-axis: fiscal year. Y-axis: amount.
 - Purely visual — no mismatch warning or tolerance threshold; the fiscal-year table below remains the source of exact figures.
 - Data source: existing `GET /analytics/taxable-pnl-extended` fields `fiscal_years[].total_tax_owed` / `fiscal_years[].total_confirmed` — no new endpoint. A fiscal year without a configured `tax_bases` row renders both bars at `0`; the table still shows `-` for that year's per-item `tax_owed`.
@@ -44,6 +45,14 @@ One row per fiscal year with columns:
 | Total | Combined taxable base |
 | Tax Owed | Per-category breakdown rows when the model combines categories (e.g. a ruleset with `tax_bases.computation = 'progressive'`, such as Spain), single value for flat models |
 | Sells / Dividends | Item counts |
+
+**Expanded year — country split (above the per-item table):**
+
+| Column | Content |
+|--------|---------|
+| Country | Localized country name. The ruleset's country row carries the computed tax; other countries appear when they have confirmed tax. "Not set" covers legacy rows with no country. |
+| Computed | The year's `total_tax_owed` on the ruleset-country row; `—` elsewhere (computed tax is not allocated across countries). |
+| Confirmed | `confirmed_by_country` total for that country, or `—`. |
 
 **Expanded year — per-item table:**
 
@@ -66,11 +75,14 @@ Expanding an item row shows one line per entry in its `taxes[]` list:
 
 | Column | Content |
 |--------|---------|
-| Name | `tax_definitions.name` (e.g. "Tasa Tobin", "Foreign withholding") |
+| Name | `tax_definitions.name` (e.g. "Tasa Tobin", "Foreign withholding", "Local Tax") |
+| Country | Localized name of `transaction_taxes.country_code`, or `—` when not set (legacy rows warn in the transaction editor) |
 | Computed | Estimated amount (§17.9/§17.11); always a number, `0` for a naive definition with no confirmed override |
 | Confirmed | User-entered amount from `transaction_taxes`, or `—` if not entered |
 
 A naive definition (no auto-estimate, e.g. foreign withholding) only appears once the user has confirmed an amount for it — it is never shown as a zero-value row otherwise.
+
+Confirmed taxes are informational: they do not reduce Tax Owed. There is no automatic double-taxation relief between countries.
 
 ## Rate-Fallback Warning
 
@@ -102,7 +114,8 @@ Same callout pattern as the Performance page: rendered when the response's `rate
 - CRUD list over `tax_bases` (annual computation per ruleset: progressive brackets via `tax_base_rates`, or a flat rate) and `tax_definitions` (per-operation levies — Tasa Tobin, foreign withholding — each with a name and an optional rate).
 - **Add/Edit** opens a modal per table: tax base (ruleset, computation type, brackets or flat rate, optional `year_start`); tax definition (ruleset or generic, name, optional rate, optional `year_start`). Delete goes through the confirm modal.
 - No per-profile overrides (unlike the old rate table) — the user corrects a specific operation's amount directly on that transaction, not the definition's own rate.
-- Seeded defaults: Spain progressive savings brackets + Tasa Tobin, Japan flat rate, generic foreign-withholding definition (rate unset).
+- Seeded defaults: Spain progressive savings brackets + Tasa Tobin, Japan flat rate, generic foreign-withholding and local-tax definitions (rate unset).
+- The applied country is chosen per tax row on the transaction form, not on the definition.
 
 ### Broker Fee Definitions
 
