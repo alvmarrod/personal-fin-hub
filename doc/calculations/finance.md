@@ -785,6 +785,8 @@ Items (sells, dividends, interest) are ordered by `timestamp` ascending within t
 
 Confirmed taxes are informational and never reduce the computed annual tax. There is no automatic double-taxation relief between countries: a tax paid in one country does not offset the tax owed in another. Manual claims and treaty limits are outside the app. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
 
+Each fiscal year also returns `confirmed_by_country`: a list of `{ country_code, total }` in display currency, summed from the applied `transaction_taxes.country_code`. `country_code = null` groups legacy rows with no country. Computed tax is not split by country; it belongs to the selected ruleset's country (`spain` → ES, `japan` → JP).
+
 `apply_progressive(range, tax_base_rates)` walks brackets in ascending `from_amount` order: for each bracket, the portion of the range within `[from_amount, to_amount)` is taxed at that bracket's `rate`.
 
 #### `computation = 'flat'`

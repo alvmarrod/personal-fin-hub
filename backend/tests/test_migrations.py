@@ -22,9 +22,9 @@ class TestMigrationRunner(unittest.TestCase):
 
         _run_migrations(self.conn)
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 39)
+        self.assertEqual(len(applied), 40)
         self.assertEqual(applied[0], "001_purchase_date")
-        self.assertEqual(applied[-1], "039_transaction_tax_country")
+        self.assertEqual(applied[-1], "040_abs_transaction_tax_amount")
 
     def test_bootstrap_is_idempotent(self):
         from db.connection import _run_migrations
@@ -32,14 +32,14 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
         _run_migrations(self.conn)
         count = self.conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(count, 39)
+        self.assertEqual(count, 40)
 
     def test_run_migrations_reports_applied_versions(self):
         from db.connection import _run_migrations
 
         applied = _run_migrations(self.conn)
-        self.assertEqual(len(applied), 39)
-        self.assertEqual(applied[-1], "039_transaction_tax_country")
+        self.assertEqual(len(applied), 40)
+        self.assertEqual(applied[-1], "040_abs_transaction_tax_amount")
 
         applied_again = _run_migrations(self.conn)
         self.assertEqual(applied_again, [])
@@ -64,8 +64,8 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
 
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 39)
-        self.assertEqual(applied[-1], "039_transaction_tax_country")
+        self.assertEqual(len(applied), 40)
+        self.assertEqual(applied[-1], "040_abs_transaction_tax_amount")
 
     def test_020_converts_mixed_rows_during_bootstrap(self):
         from db.connection import _run_migrations
@@ -2133,4 +2133,53 @@ class TestTransactionTaxCountry(unittest.TestCase):
         again = conn.execute("SELECT COUNT(*) FROM tax_definitions WHERE slug = 'local_tax'").fetchone()[0]
         self.assertEqual((count, again), (1, 1))
         self.assertTrue(mod.verify(conn))
+        conn.close()
+
+
+class TestAbsTransactionTaxAmount(unittest.TestCase):
+    """Migration 040: historical negative tax amounts become positive."""
+
+    MODULE = "db.migrations.040_abs_transaction_tax_amount"
+
+    def _build(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(
+            """
+            CREATE TABLE transaction_taxes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transaction_id INTEGER NOT NULL,
+                tax_definition_id INTEGER NOT NULL,
+                tax_amount REAL,
+                currency TEXT NOT NULL
+            );
+            INSERT INTO transaction_taxes (transaction_id, tax_definition_id, tax_amount, currency)
+            VALUES (1, 1, -405.16, 'EUR'), (2, 1, 263.71, 'EUR'), (3, 1, NULL, 'EUR');
+            """
+        )
+        return conn
+
+    def test_absolute_values_and_verify(self):
+        conn = self._build()
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        self.assertFalse(mod.verify(conn))
+        mod.up(conn)
+        self.assertTrue(mod.verify(conn))
+        amounts = [r["tax_amount"] for r in conn.execute("SELECT tax_amount FROM transaction_taxes ORDER BY id")]
+        self.assertEqual(amounts, [405.16, 263.71, None])
+        conn.close()
+
+    def test_idempotent(self):
+        conn = self._build()
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        mod.up(conn)
+        mod.up(conn)
+        self.assertEqual(
+            [r["tax_amount"] for r in conn.execute("SELECT tax_amount FROM transaction_taxes ORDER BY id")],
+            [405.16, 263.71, None],
+        )
         conn.close()

@@ -79,6 +79,8 @@ Items (sells, dividends, interest) are ordered by `timestamp` ascending within t
 
 Confirmed taxes are informational and never reduce the computed annual tax. There is no automatic double-taxation relief between countries. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
 
+Per fiscal year, `confirmed_by_country` lists `{ country_code, total }` in display currency (null = unset). The chart stacks the Computed bar on the ruleset country and the Confirmed bar per country; the expanded year shows the same split in a Country | Computed | Confirmed table.
+
 `apply_progressive(range, tax_base_rates)` walks brackets in ascending `from_amount` order: for each bracket, the portion of the range within `[from_amount, to_amount)` is taxed at that bracket's `rate`.
 
 #### `computation = 'flat'` (Japan)

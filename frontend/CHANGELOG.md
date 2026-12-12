@@ -8,6 +8,7 @@ All notable changes to the frontend service.
 
 - **Number-input examples**: every numeric form field without an example now shows the supported format (`e.g. 1234.56`), including dividend gross/net, debt, strategy, retirement and tax-base fields.
 - **Tax country**: each tax attached to a transaction can record the country that levied it, from a full localized ISO country list, so ES and JP foreign withholding can coexist on one dividend. The catalog also seeds a `Local Tax` definition.
+- **Country split on the Tax page**: the reconciliation bars are stacked by country, and each expanded fiscal year shows a Country | Computed | Confirmed table. Confirmed totals come from a new per-year `confirmed_by_country` field.
 
 ### Changed
 

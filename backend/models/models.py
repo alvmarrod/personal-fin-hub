@@ -1649,6 +1649,13 @@ class TaxablePnlItem(BaseModel):
     taxes: list[TaxDefinitionLine] = []  # per-definition breakdown (§17.11/§17.12)
 
 
+class CountryTaxTotal(BaseModel):
+    """Confirmed tax paid to one country in a fiscal year (display currency)."""
+
+    country_code: str | None = None  # None = legacy row with no country set
+    total: float
+
+
 class TaxablePnlFiscalYearExtended(BaseModel):
     """Extended fiscal year with tax computation (§17.9)."""
 
@@ -1666,6 +1673,7 @@ class TaxablePnlFiscalYearExtended(BaseModel):
     )
     confirmed: dict[str, float] = {}  # per-category confirmed amounts, display currency (§17.9/decision 5)
     total_confirmed: float = 0.0
+    confirmed_by_country: list[CountryTaxTotal] = []
     items: list[TaxablePnlItem] = []
 
 

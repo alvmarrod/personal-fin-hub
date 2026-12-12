@@ -28,6 +28,7 @@
 ## Tax Reconciliation Chart
 
 - Grouped bar chart: one pair of bars per fiscal year — **Computed** (`total_tax_owed`) and **Confirmed** (`total_confirmed`), in the selected display currency.
+- Each bar is stacked by country: Computed has one segment for the ruleset country (`spain` → ES, `japan` → JP, otherwise "Not set"); Confirmed has one segment per `confirmed_by_country` entry. A country keeps the same color in both bars; unset is neutral gray.
 - X-axis: fiscal year. Y-axis: amount.
 - Purely visual — no mismatch warning or tolerance threshold; the fiscal-year table below remains the source of exact figures.
 - Data source: existing `GET /analytics/taxable-pnl-extended` fields `fiscal_years[].total_tax_owed` / `fiscal_years[].total_confirmed` — no new endpoint. A fiscal year without a configured `tax_bases` row renders both bars at `0`; the table still shows `-` for that year's per-item `tax_owed`.
@@ -44,6 +45,14 @@ One row per fiscal year with columns:
 | Total | Combined taxable base |
 | Tax Owed | Per-category breakdown rows when the model combines categories (e.g. a ruleset with `tax_bases.computation = 'progressive'`, such as Spain), single value for flat models |
 | Sells / Dividends | Item counts |
+
+**Expanded year — country split (above the per-item table):**
+
+| Column | Content |
+|--------|---------|
+| Country | Localized country name. The ruleset's country row carries the computed tax; other countries appear when they have confirmed tax. "Not set" covers legacy rows with no country. |
+| Computed | The year's `total_tax_owed` on the ruleset-country row; `—` elsewhere (computed tax is not allocated across countries). |
+| Confirmed | `confirmed_by_country` total for that country, or `—`. |
 
 **Expanded year — per-item table:**
 

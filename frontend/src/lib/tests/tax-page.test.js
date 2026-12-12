@@ -48,6 +48,10 @@ const taxData = {
       total_tax_owed: 296.95,
       confirmed: { capital_gains: 12.5, dividends: 18.4 },
       total_confirmed: 30.9,
+      confirmed_by_country: [
+        { country_code: 'ES', total: 12.5 },
+        { country_code: 'JP', total: 18.4 },
+      ],
       items: [
         {
           transaction_id: 901,
@@ -116,6 +120,9 @@ describe('tax page', () => {
     await screen.findByText('2025');
     fireEvent.click(screen.getByText('2025'));
     await screen.findByText('AAPL');
+
+    expect(screen.getByText('By country')).toBeTruthy();
+    expect(screen.getAllByText('Japan').length).toBeGreaterThan(0);
 
     const countBtn = screen.getByText('2 tax(es)');
     expect(countBtn).toBeTruthy();

@@ -270,6 +270,8 @@ class TestTaxablePnlExtended(unittest.TestCase):
             # Decision 5, item 6: per-category confirmed + totals in display currency.
             self.assertEqual(year.confirmed, {"capital_gains": 11.11})
             self.assertAlmostEqual(year.total_confirmed, 11.11, places=2)
+            by_country = {r.country_code: r.total for r in year.confirmed_by_country}
+            self.assertAlmostEqual(by_country[None], 11.11, places=2)
             self.assertAlmostEqual(result.total_confirmed, 11.11, places=2)
             # Summary total mirrors total_tax_owed's nullability — confirmed exists.
             self.assertIsNotNone(result.total_confirmed)

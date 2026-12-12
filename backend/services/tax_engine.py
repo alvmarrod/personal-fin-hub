@@ -64,6 +64,7 @@ class FiscalYearTaxResult:
     combined_base: float | None
     confirmed: dict[str, float] = field(default_factory=dict)  # per-category, display currency
     total_confirmed: float = 0.0
+    confirmed_by_country: dict[str | None, float] = field(default_factory=dict)  # display currency
     per_item: list[ItemTaxResult] = field(default_factory=list)
 
 
@@ -153,8 +154,8 @@ def compute_fiscal_year(
     """
     per_item: dict[int, ItemTaxResult] = {}
 
-    def _resolve_item_taxes(item: dict) -> tuple[list[TaxDefinitionResult], float]:
-        """Return this item's tax lines and its display-converted confirmed total.
+    def _resolve_item_taxes(item: dict) -> tuple[list[TaxDefinitionResult], float, dict[str | None, float]]:
+        """Return this item's tax lines, confirmed total and confirmed-by-country.
 
         One line per definition + country. A rate-bearing definition that has
         confirmed rows keeps its computed amount on each country line (it is
@@ -163,6 +164,7 @@ def compute_fiscal_year(
         """
         out: list[TaxDefinitionResult] = []
         confirmed_display = 0.0
+        by_country_total: dict[str | None, float] = {}
         for d in definitions:
             rate = d.get("rate")
             applies = (
@@ -175,8 +177,11 @@ def compute_fiscal_year(
             if rows:
                 by_country: dict[str | None, list[dict]] = {}
                 for row in rows:
-                    by_country.setdefault(row.get("country_code"), []).append(row)
-                    confirmed_display += convert(row["tax_amount"], row["currency"], item["timestamp"])
+                    country = row.get("country_code")
+                    by_country.setdefault(country, []).append(row)
+                    converted = convert(row["tax_amount"], row["currency"], item["timestamp"])
+                    confirmed_display += converted
+                    by_country_total[country] = round(by_country_total.get(country, 0.0) + converted, 4)
                 for country in sorted(by_country, key=lambda code: code or ""):
                     group = by_country[country]
                     out.append(
@@ -200,15 +205,18 @@ def compute_fiscal_year(
                         confirmed=None,
                     )
                 )
-        return out, confirmed_display
+        return out, confirmed_display, by_country_total
 
     # Per-definition resolution is independent of the base (§17.11/§17.12):
     # a confirmed row on a naive definition is meaningful even when the year
     # has no configured tax_bases row. Resolve it once for every item, then
     # let the base branch fill in the bracket-attributed core tax.
     confirmed_by_cat: dict[str, float] = {}
+    confirmed_by_country: dict[str | None, float] = {}
     for item in items:
-        taxes, confirmed_display = _resolve_item_taxes(item)
+        taxes, confirmed_display, by_country = _resolve_item_taxes(item)
+        for country, amount in by_country.items():
+            confirmed_by_country[country] = round(confirmed_by_country.get(country, 0.0) + amount, 4)
         per_item[item["transaction_id"]] = ItemTaxResult(
             transaction_id=item["transaction_id"],
             category=item["category"],
@@ -230,6 +238,7 @@ def compute_fiscal_year(
             combined_base=None,
             confirmed=confirmed_by_cat,
             total_confirmed=total_confirmed,
+            confirmed_by_country=confirmed_by_country,
             per_item=[per_item[i["transaction_id"]] for i in items],
         )
 
@@ -285,5 +294,6 @@ def compute_fiscal_year(
         combined_base=combined_base,
         confirmed=confirmed_by_cat,
         total_confirmed=total_confirmed,
+        confirmed_by_country=confirmed_by_country,
         per_item=items_out,
     )

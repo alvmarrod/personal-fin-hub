@@ -331,7 +331,31 @@ class TestComputeFiscalYear(unittest.TestCase):
         lines = sorted(result.per_item[0].taxes, key=lambda t: t.country_code or "")
         self.assertEqual([(t.country_code, t.confirmed) for t in lines], [("ES", 40.0), ("JP", 30.0)])
         self.assertAlmostEqual(result.total_confirmed, 70.0, places=4)
+        self.assertEqual(result.confirmed_by_country, {"ES": 40.0, "JP": 30.0})
         self.assertAlmostEqual(result.total_tax_owed, 38.0, places=4)
+
+    def test_confirmed_by_country_includes_unset_country(self):
+        gen_id = self.conn.execute(
+            "INSERT INTO tax_definitions (slug, name) VALUES ('local_tax', 'Local Tax')"
+        ).lastrowid
+        items = [item(1, "dividends", "2025-08-01", 200.0, 200.0, "spain")]
+        base = seed_tax_base(self.conn, "spain", "progressive", brackets=SPAIN_BRACKETS)
+        self.conn.executemany(
+            "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, country_code, tax_amount, currency)"
+            " VALUES (?, ?, ?, ?, 'EUR')",
+            [(1, gen_id, "JP", 12.5), (1, gen_id, None, 2.5)],
+        )
+        result = compute_fiscal_year(
+            items,
+            dict(self.conn.execute("SELECT * FROM tax_bases WHERE id = ?", (base,)).fetchone()),
+            get_base_categories(self.conn, base),
+            get_base_rates(self.conn, base),
+            get_tax_definitions(self.conn),
+            get_confirmed_tax_map(self.conn),
+            _convert_factory(),
+            "EUR",
+        )
+        self.assertEqual(result.confirmed_by_country, {"JP": 12.5, None: 2.5})
 
     def test_per_definition_taxes_resolution(self):
         def_id = self.conn.execute(
