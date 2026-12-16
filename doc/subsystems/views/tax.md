@@ -111,8 +111,10 @@ Same callout pattern as the Performance page: rendered when the response's `rate
 
 ### Tax Bases & Definitions
 
-- CRUD list over **tax liabilities** (`ruleset_key`, `tax_definition_id`, `country_code`, `year_start`, optional per-operation `rate`), **tax definitions** (tax identity: name/slug) and **tax bases** (annual computation linked to a liability: progressive brackets or flat rate).
-- **Add/Edit** opens a modal per table: liability (ruleset, definition, country, year start, optional rate); definition (name/slug); base (liability, computation, categories, brackets/flat rate). Delete goes through the confirm modal; deleting a liability removes its base.
+- Ruleset cards for every ruleset (`spain`, `japan`, `default`, `latest`, `none`) show conversion behavior, fiscal year start, assigned fiscal periods and nested **tax liabilities** (`tax_definition_id`, `country_code`, `year_start`, optional per-operation `rate`).
+- Each liability expands to its annual **tax base** (computation, categories, brackets/flat rate) with edit/delete-base actions, or offers Add annual base for a manual liability.
+- **Add/Edit** opens a modal per entity: liability (ruleset, definition, country, year start, optional rate; pre-filled when added from a ruleset card); definition (name/slug); base (liability, computation, categories, brackets/flat rate). Deleting a liability removes its base.
+- Shared **tax definitions** list usage chips (ruleset · country · computation) that jump to the owning ruleset card; definitions with no liability are marked manual-only.
 - No per-profile overrides — the user corrects a specific operation's amount directly on that transaction, never the definition's own rate.
 - Seeded liabilities: Spain progressive savings + Tasa Tobin, Japan flat rate, default copy; generic foreign-withholding and local-tax definitions have no liability (confirmed-only). Foreign liabilities are never inferred.
 - The applied country on a transaction tax row is chosen per row; computed taxes use the liability's country.

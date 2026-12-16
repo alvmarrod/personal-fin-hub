@@ -31,6 +31,8 @@
 
   tutorialStore.registerMock('settings', settingsMock);
 
+  const RULESET_KEYS = ['spain', 'japan', 'default', 'latest', 'none'];
+
   let currentLocale = $derived(locale());
 
   let currencyCodes = $state([]);
@@ -70,7 +72,9 @@
   let taxBases = $state([]);
   let taxBaseModalOpen = $state(false);
   let editingTaxBase = $state(null);
+  let taxBasePrefill = $state(null);
   let deletingTaxBase = $state(null);
+  let expandedLiabilityId = $state(null);
 
   let taxDefinitions = $state([]);
   let taxDefinitionModalOpen = $state(false);
@@ -80,10 +84,54 @@
   let taxLiabilities = $state([]);
   let taxLiabilityModalOpen = $state(false);
   let editingTaxLiability = $state(null);
+  let liabilityPrefill = $state(null);
   let deletingTaxLiability = $state(null);
   let definitionNames = $derived(
     Object.fromEntries(taxDefinitions.map((d) => [String(d.id), d.name])),
   );
+
+  function definitionName(liability) {
+    return (
+      definitionNames[String(liability.tax_definition_id)] ||
+      liability.tax_definition_name ||
+      liability.tax_definition_slug ||
+      ''
+    );
+  }
+
+  function liabilitiesForRuleset(key) {
+    return taxLiabilities
+      .filter((liability) => liability.ruleset_key === key)
+      .sort((a, b) => definitionName(a).localeCompare(definitionName(b)));
+  }
+
+  function baseForLiability(liabilityId) {
+    return taxBases.find((base) => base.liability_id === liabilityId);
+  }
+
+  function periodsForRuleset(key) {
+    return fiscalPeriods.filter((period) => period.rule_key === key);
+  }
+
+  function definitionUsage(definitionId) {
+    return taxLiabilities.filter((liability) => liability.tax_definition_id === definitionId);
+  }
+
+  function toggleLiability(liabilityId) {
+    expandedLiabilityId = expandedLiabilityId === liabilityId ? null : liabilityId;
+  }
+
+  function jumpToRuleset(key) {
+    const card = document.getElementById(`ruleset-${key}`);
+    card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function baseComputationText(base) {
+    if (base.computation === 'flat' && base.flat_rate != null) {
+      return `${t('taxBases.computation.flat')} · ${formatPercent(base.flat_rate * 100)}`;
+    }
+    return t(`taxBases.computation.${base.computation}`);
+  }
 
   let brokerFees = $state([]);
   let brokerFeeModalOpen = $state(false);
@@ -92,7 +140,7 @@
 
   const defaultRulesetOptions = [
     { value: '', label: t('fiscalRules.rule.inferFromLocale') },
-    ...['spain', 'japan', 'default', 'latest', 'none'].map(key => ({
+    ...RULESET_KEYS.map(key => ({
       value: key,
       label: t(`fiscalRules.rule.${key}`),
     })),
@@ -175,13 +223,15 @@
     taxBases = await crud.taxBases.getList();
   }
 
-  function openAddTaxBase() {
+  function openAddTaxBaseForLiability(liability) {
     editingTaxBase = null;
+    taxBasePrefill = { liability_id: liability.id };
     taxBaseModalOpen = true;
   }
 
   function openEditTaxBase(base) {
     editingTaxBase = base;
+    taxBasePrefill = null;
     taxBaseModalOpen = true;
   }
 
@@ -229,11 +279,19 @@
 
   function openAddTaxLiability() {
     editingTaxLiability = null;
+    liabilityPrefill = null;
+    taxLiabilityModalOpen = true;
+  }
+
+  function openAddTaxLiabilityForRuleset(key) {
+    editingTaxLiability = null;
+    liabilityPrefill = { ruleset_key: key };
     taxLiabilityModalOpen = true;
   }
 
   function openEditTaxLiability(liability) {
     editingTaxLiability = liability;
+    liabilityPrefill = null;
     taxLiabilityModalOpen = true;
   }
 
@@ -241,6 +299,7 @@
     if (!deletingTaxLiability) return;
     try {
       await crud.taxLiabilities.remove(deletingTaxLiability.id);
+      expandedLiabilityId = null;
       deletingTaxLiability = null;
       await loadTaxLiabilities();
       await loadTaxBases();
@@ -416,26 +475,7 @@
   </div>
   </div>
 
-  <div class="settings-row row-2">
-  <div class="setting-group">
-    <div class="setting-label">
-      <h2>{t('fiscalRules.defaultTitle')}</h2>
-      <p>{t('fiscalRules.defaultDesc')}</p>
-    </div>
-    <div class="setting-control">
-      <div class="select-wrap">
-        <Select
-          value={currentDefaultRuleset}
-          options={defaultRulesetOptions}
-          onchange={(e) => saveDefaultRuleset(e.target.value)}
-        />
-      </div>
-      {#if currentDefaultRuleset}
-        <p class="setting-hint">{t('fiscalRules.defaultHint')}</p>
-      {/if}
-    </div>
-  </div>
-
+  <div class="settings-row">
   <div class="setting-group">
     <div class="setting-label">
       <h2>{t('profiles.profiles')}</h2>
@@ -466,6 +506,25 @@
   </div>
 
   <div class="settings-row row-2">
+  <div class="setting-group">
+    <div class="setting-label">
+      <h2>{t('fiscalRules.defaultTitle')}</h2>
+      <p>{t('fiscalRules.defaultDesc')}</p>
+    </div>
+    <div class="setting-control">
+      <div class="select-wrap">
+        <Select
+          value={currentDefaultRuleset}
+          options={defaultRulesetOptions}
+          onchange={(e) => saveDefaultRuleset(e.target.value)}
+        />
+      </div>
+      {#if currentDefaultRuleset}
+        <p class="setting-hint">{t('fiscalRules.defaultHint')}</p>
+      {/if}
+    </div>
+  </div>
+
   <div class="setting-group">
     <div class="setting-label">
       <h2>{t('fiscalRules.title')}</h2>
@@ -500,74 +559,124 @@
       {/if}
     </div>
   </div>
-
-  <div class="setting-group">
-    <div class="setting-label">
-      <h2>{t('taxBases.title')}</h2>
-      <p>{t('taxBases.description')}</p>
-    </div>
-    <div class="setting-control">
-      <div class="profile-actions">
-        <Button variant="primary" size="sm" onclick={openAddTaxBase}>{t('taxBases.add')}</Button>
-      </div>
-      {#if taxBases.length > 0}
-        <div class="profile-manage-list">
-          {#each taxBases as tb (tb.id)}
-            <div class="profile-manage-row">
-              <div class="profile-manage-info">
-                <span class="profile-manage-name">{t(`fiscalRules.rule.${tb.ruleset_key}`)} — {tb.name}</span>
-                <span class="period-range">
-                  {t(`taxBases.computation.${tb.computation}`)}
-                  {tb.year_start ? ` · ${tb.year_start}+` : ` · ${t('taxBases.allYears')}`}
-                  · {tb.categories.map((c) => t(`taxBases.category.${c}`)).join(', ')}
-                </span>
-              </div>
-              <div class="profile-manage-controls">
-                <Button variant="secondary" size="sm" onclick={() => openEditTaxBase(tb)}>{t('common.edit')}</Button>
-                <Button variant="danger" size="sm" onclick={() => deletingTaxBase = tb}>{t('common.delete')}</Button>
-              </div>
-            </div>
-          {/each}
-        </div>
-      {:else}
-        <p class="no-periods">{t('taxBases.empty')}</p>
-      {/if}
-    </div>
-  </div>
   </div>
 
   <div class="setting-group">
     <div class="setting-label">
-      <h2>{t('taxLiabilities.title')}</h2>
-      <p>{t('taxLiabilities.description')}</p>
+      <h2>{t('taxRulesets.title')}</h2>
+      <p>{t('taxRulesets.description')}</p>
     </div>
-    <div class="setting-control">
-      <div class="profile-actions">
-        <Button variant="primary" size="sm" onclick={openAddTaxLiability}>{t('taxLiabilities.add')}</Button>
-      </div>
-      {#if taxLiabilities.length > 0}
-        <div class="profile-manage-list">
-          {#each taxLiabilities as liab (liab.id)}
-            <div class="profile-manage-row">
-              <div class="profile-manage-info">
-                <span class="profile-manage-name">{liab.tax_definition_name || liab.tax_definition_slug}</span>
-                <span class="period-range">
-                  {t(`fiscalRules.rule.${liab.ruleset_key}`)}
-                  · {liab.country_code ? countryLabel(liab.country_code, locale()) : t('tax.notSet')}
-                  · {liab.rate != null ? t('taxLiabilities.rateValue', { rate: formatPercent(liab.rate * 100) }) : t('taxLiabilities.rateUnset')}
-                  {liab.year_start ? ` · ${liab.year_start}+` : ` · ${t('taxBases.allYears')}`}
-                </span>
-              </div>
-              <div class="profile-manage-controls">
-                <Button variant="secondary" size="sm" onclick={() => openEditTaxLiability(liab)}>{t('common.edit')}</Button>
-                <Button variant="danger" size="sm" onclick={() => deletingTaxLiability = liab}>{t('common.delete')}</Button>
-              </div>
+    <div class="ruleset-list">
+      {#each RULESET_KEYS as key (key)}
+        {@const liabilities = liabilitiesForRuleset(key)}
+        {@const periods = periodsForRuleset(key)}
+        <div class="ruleset-card" id={`ruleset-${key}`}>
+          <div class="ruleset-header">
+            <div class="ruleset-title-row">
+              <h3>{t(`fiscalRules.rule.${key}`)}</h3>
+              {#if currentDefaultRuleset === key}
+                <span class="badge badge-primary">{t('taxRulesets.defaultBadge')}</span>
+              {/if}
             </div>
-          {/each}
+            <Button variant="secondary" size="sm" onclick={() => openAddTaxLiabilityForRuleset(key)}>
+              {t('taxLiabilities.add')}
+            </Button>
+          </div>
+          <div class="ruleset-meta">
+            <span class="badge">{t(`taxRulesets.behavior.${key}`)}</span>
+            <span class="badge">{t('taxRulesets.calendarYear')}</span>
+          </div>
+          <div class="ruleset-periods">
+            <span class="meta-label">{t('fiscalRules.title')}:</span>
+            {#if periods.length > 0}
+              {#each periods as period (period.id)}
+                <span class="period-chip">
+                  {formatDate(period.start_date)} — {period.end_date ? formatDate(period.end_date) : t('fiscalRules.openEnded')}
+                </span>
+              {/each}
+            {:else}
+              <span class="tax-muted">{t('taxRulesets.noPeriods')}</span>
+            {/if}
+          </div>
+
+          {#if liabilities.length > 0}
+            <div class="liability-list">
+              {#each liabilities as liab (liab.id)}
+                {@const base = baseForLiability(liab.id)}
+                <div class="liability-card" class:expanded={expandedLiabilityId === liab.id}>
+                  <div class="liability-main">
+                    <button
+                      class="liability-toggle"
+                      onclick={() => toggleLiability(liab.id)}
+                      aria-expanded={expandedLiabilityId === liab.id}
+                    >
+                      <span class="liability-chevron">{expandedLiabilityId === liab.id ? '▾' : '▸'}</span>
+                      <span class="liability-name">{definitionName(liab)}</span>
+                      <span class="liability-country">{liab.country_code ? countryLabel(liab.country_code, locale()) : t('tax.notSet')}</span>
+                      <span class="liability-comp">
+                        {#if liab.rate != null}
+                          {formatPercent(liab.rate * 100)} · {t('taxLiabilities.perOperation')}
+                        {:else if base}
+                          {t('taxLiabilities.annualBase')} · {baseComputationText(base)}
+                        {:else}
+                          {t('taxLiabilities.manual')}
+                        {/if}
+                      </span>
+                      {#if liab.year_start}
+                        <span class="badge subtle">{liab.year_start}+</span>
+                      {/if}
+                    </button>
+                    <div class="liability-row-actions">
+                      <Button variant="secondary" size="sm" onclick={() => openEditTaxLiability(liab)}>{t('common.edit')}</Button>
+                      <Button variant="danger" size="sm" onclick={() => deletingTaxLiability = liab}>{t('common.delete')}</Button>
+                    </div>
+                  </div>
+                  {#if expandedLiabilityId === liab.id}
+                    <div class="liability-detail">
+                      {#if liab.rate != null}
+                        <p class="detail-hint">{t('taxLiabilities.perOperationHint')}</p>
+                      {:else if base}
+                        <div class="detail-grid">
+                          <div>
+                            <span class="meta-label">{t('taxBases.categoriesLabel')}:</span>
+                            {base.categories.map((c) => t(`taxBases.category.${c}`)).join(', ')}
+                          </div>
+                          {#if base.computation === 'flat'}
+                            <div>
+                              <span class="meta-label">{t('taxBases.flatRate')}:</span>
+                              {base.flat_rate != null ? formatPercent(base.flat_rate * 100) : '—'}
+                            </div>
+                          {:else}
+                            <div class="bracket-row-list">
+                              <span class="meta-label">{t('taxBases.brackets')}:</span>
+                              {#each base.rates as rateRow, idx (idx)}
+                                <span class="bracket-chip">
+                                  {formatAmount(rateRow.from_amount)} – {rateRow.to_amount != null ? formatAmount(rateRow.to_amount) : '∞'} · {formatPercent(rateRow.rate * 100)}
+                                </span>
+                              {/each}
+                            </div>
+                          {/if}
+                        </div>
+                        <div class="liability-row-actions">
+                          <Button variant="secondary" size="sm" onclick={() => openEditTaxBase(base)}>{t('taxLiabilities.editBase')}</Button>
+                          <Button variant="danger" size="sm" onclick={() => deletingTaxBase = base}>{t('taxLiabilities.deleteBase')}</Button>
+                        </div>
+                      {:else}
+                        <p class="detail-hint">{t('taxLiabilities.manualHint')}</p>
+                        <div class="liability-row-actions">
+                          <Button variant="secondary" size="sm" onclick={() => openAddTaxBaseForLiability(liab)}>{t('taxLiabilities.addBase')}</Button>
+                        </div>
+                      {/if}
+                    </div>
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          {:else}
+            <p class="ruleset-empty">{t('taxRulesets.empty')}</p>
+          {/if}
         </div>
-      {:else}
-        <p class="no-periods">{t('taxLiabilities.empty')}</p>
-      {/if}
+      {/each}
     </div>
   </div>
 
@@ -576,6 +685,7 @@
     <div class="setting-label">
       <h2>{t('taxDefinitions.title')}</h2>
       <p>{t('taxDefinitions.description')}</p>
+      <p class="setting-hint">{t('taxDefinitions.usageHint')}</p>
     </div>
     <div class="setting-control">
       <div class="profile-actions">
@@ -584,10 +694,25 @@
       {#if taxDefinitions.length > 0}
         <div class="profile-manage-list">
           {#each taxDefinitions as td (td.id)}
-            <div class="profile-manage-row">
+            {@const usage = definitionUsage(td.id)}
+            <div class="profile-manage-row definition-row">
               <div class="profile-manage-info">
                 <span class="profile-manage-name">{td.name}</span>
                 <span class="period-range">{td.slug}</span>
+                {#if usage.length > 0}
+                  <div class="usage-list">
+                    {#each usage as u (u.id)}
+                      {@const base = baseForLiability(u.id)}
+                      <button class="usage-chip" onclick={() => jumpToRuleset(u.ruleset_key)}>
+                        {t(`fiscalRules.rule.${u.ruleset_key}`)} · {u.country_code ? countryLabel(u.country_code, locale()) : t('tax.notSet')} · {u.rate != null ? formatPercent(u.rate * 100) : base ? baseComputationText(base) : t('taxLiabilities.manual')}
+                      </button>
+                    {/each}
+                  </div>
+                {:else}
+                  <div class="usage-list">
+                    <span class="usage-chip manual">{t('taxDefinitions.manualOnly')}</span>
+                  </div>
+                {/if}
               </div>
               <div class="profile-manage-controls">
                 <Button variant="secondary" size="sm" onclick={() => openEditTaxDefinition(td)}>{t('common.edit')}</Button>
@@ -666,14 +791,16 @@
 <TaxBaseModal
   open={taxBaseModalOpen}
   base={editingTaxBase}
+  prefill={taxBasePrefill}
   liabilities={taxLiabilities}
-  onclose={() => { taxBaseModalOpen = false; editingTaxBase = null; }}
+  onclose={() => { taxBaseModalOpen = false; editingTaxBase = null; taxBasePrefill = null; }}
   onsuccess={loadTaxBases}
 />
 <TaxLiabilityModal
   open={taxLiabilityModalOpen}
   liability={editingTaxLiability}
-  onclose={() => { taxLiabilityModalOpen = false; editingTaxLiability = null; }}
+  prefill={liabilityPrefill}
+  onclose={() => { taxLiabilityModalOpen = false; editingTaxLiability = null; liabilityPrefill = null; }}
   onsuccess={() => { loadTaxLiabilities(); loadTaxBases(); }}
 />
 <ConfirmDeleteModal
@@ -970,5 +1097,253 @@
     font-size: var(--font-size-sm);
     color: var(--color-text-muted);
     margin: 0;
+  }
+
+  .ruleset-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .ruleset-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+    padding: var(--space-4);
+    scroll-margin-top: var(--space-4);
+  }
+
+  .ruleset-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .ruleset-title-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .ruleset-title-row h3 {
+    margin: 0;
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text-primary);
+  }
+
+  .ruleset-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-0-5, 2px) var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-hover);
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+  }
+
+  .badge.subtle {
+    background: transparent;
+    border: 1px solid var(--color-border);
+  }
+
+  .badge-primary {
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .ruleset-periods {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    font-size: var(--font-size-xs);
+  }
+
+  .meta-label {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .period-chip,
+  .bracket-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-0-5, 2px) var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-xs);
+    font-family: var(--font-mono);
+  }
+
+  .tax-muted {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .ruleset-empty {
+    margin: var(--space-3) 0 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  .liability-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
+  .liability-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .liability-card.expanded {
+    border-color: var(--color-primary);
+  }
+
+  .liability-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .liability-toggle {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    color: var(--color-text-primary);
+    font: inherit;
+  }
+
+  .liability-chevron {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+  }
+
+  .liability-name {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .liability-country {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .liability-comp {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .liability-row-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-shrink: 0;
+  }
+
+  .liability-detail {
+    border-top: 1px solid var(--color-border);
+    padding: var(--space-3);
+    background: var(--color-bg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .detail-grid {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    font-size: var(--font-size-xs);
+    color: var(--color-text-primary);
+  }
+
+  .bracket-row-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .detail-hint {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-secondary);
+  }
+
+  .definition-row .profile-manage-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .usage-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-1);
+  }
+
+  .usage-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-0-5, 2px) var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .usage-chip:hover {
+    border-color: var(--color-primary);
+  }
+
+  .usage-chip.manual {
+    color: var(--color-text-muted);
+    cursor: default;
+  }
+
+  @media (max-width: 640px) {
+    .liability-main {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .ruleset-header {
+      flex-direction: column;
+      align-items: flex-start;
+    }
   }
 </style>

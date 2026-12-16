@@ -10,7 +10,7 @@
   import FormError from '$lib/components/FormError.svelte';
   import ModalForm from '$lib/components/ModalForm.svelte';
 
-  let { open = false, base = null, liabilities = [], onclose, onsuccess } = $props();
+  let { open = false, base = null, prefill = null, liabilities = [], onclose, onsuccess } = $props();
 
   const CATEGORIES = ['capital_gains', 'dividends', 'interest'];
 
@@ -66,7 +66,11 @@
 
   $effect(() => {
     if (open) {
-      liabilityId = base && base.liability_id != null ? String(base.liability_id) : '';
+      liabilityId = base && base.liability_id != null
+        ? String(base.liability_id)
+        : prefill?.liability_id != null
+          ? String(prefill.liability_id)
+          : '';
       computation = base ? base.computation : 'progressive';
       categories = base ? [...base.categories] : ['capital_gains'];
       flatRate = base && base.flat_rate != null ? String(base.flat_rate) : '';
