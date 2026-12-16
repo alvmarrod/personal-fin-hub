@@ -68,7 +68,7 @@ Legacy columns on `tax_definitions` (`ruleset_key`, `rate`, `year_start`) and `t
 
 ## UI
 
-- **Settings**: Tax Liabilities CRUD (ruleset, definition, country, year_start, optional rate). Tax Definitions are identities (name/slug). Tax Bases link to a liability and hold computation/categories/rates.
+- **Settings**: Ruleset cards (Spain, Japan, Default, Legacy, No rule) show conversion behavior, fiscal year start, assigned fiscal periods and their nested liabilities. Each liability shows its country and computation (per-operation rate, annual base, or manual), expands to its base's categories/brackets/flat rate, and offers add/edit/delete-base actions. Tax Definitions are shared identities with usage chips that jump to the owning ruleset; definitions with no liability are marked manual-only. Broker fees remain a separate card.
 - **Transaction editor**: all tax definitions are selectable with a country (foreign confirmed-only taxes work under any ruleset). The ruleset filter is removed.
 - **Add liability from confirmed tax**: a confirmed tax line without a linked liability shows “Create liability” on the Tax page, prefilled with ruleset (item fiscal rule), definition, country and fiscal year; an identical existing liability is reused.
 - **Tax view**: chart stacks computed and confirmed bars by country; expanded years show a Country | Computed | Confirmed table. Rows with no data are omitted.

@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.52.0] — 2026-12-16
+
+### Changed
+
+- **Settings tax catalog**: rulesets are now cards showing their conversion behavior, fiscal year, fiscal periods and nested liabilities. Each liability expands to its annual base (categories, brackets or flat rate) with edit/delete/add-base actions; per-operation rates and manual liabilities are labelled. Shared tax definitions show usage chips linking to the ruleset, and manual-only definitions are marked. Broker fees stay separate.
+
 ## [0.51.1] — 2026-12-16
 
 ### Fixed
