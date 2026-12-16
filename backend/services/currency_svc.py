@@ -477,45 +477,58 @@ def get_rate_chart_data(
         "#339af0",
     ]
 
-    labels: list[str] = []
-    datasets: list[RateChartDataset] = []
+    start_dt = datetime.fromisoformat(start_date) if start_date else None
+    end_dt = datetime.fromisoformat(end_date) if end_date else None
 
-    for idx, code in enumerate(other_codes):
+    series: list[tuple[str, str, dict[str, float]]] = []
+    all_dates: set[str] = set()
+    for code in other_codes:
         try:
             history = get_history(code, base_currency)
         except PairNotFound:
             continue
-
-        if start_date:
-            start_dt = datetime.fromisoformat(start_date)
+        if start_dt is not None:
             history = [h for h in history if h.timestamp >= start_dt]
-        if end_date:
-            end_dt = datetime.fromisoformat(end_date)
+        if end_dt is not None:
             history = [h for h in history if h.timestamp <= end_dt]
-
         if not history:
             continue
 
         history.sort(key=lambda h: h.timestamp)
-
-        if not labels:
-            labels = [h.timestamp.strftime("%Y-%m-%d") for h in history]
-
-        raw_data = [h.rate for h in history]
-
         if code == "JPY":
             label = f"JPY/{base_currency}"
-            data = [1.0 / d if d != 0 else 0 for d in raw_data]
             axis = "right"
+            transform = lambda rate: 1.0 / rate if rate != 0 else 0.0  # noqa: E731
         elif base_currency == "JPY":
             label = f"JPY/{code}"
-            data = raw_data
             axis = "right"
+            transform = lambda rate: rate  # noqa: E731
         else:
             label = f"{code}/{base_currency}"
-            data = raw_data
             axis = "left"
+            transform = lambda rate: rate  # noqa: E731
 
+        by_date: dict[str, float] = {}
+        for h in history:
+            by_date[h.timestamp.strftime("%Y-%m-%d")] = transform(h.rate)
+        all_dates.update(by_date)
+        series.append((label, axis, by_date))
+
+    labels = sorted(all_dates)
+    if not labels:
+        return RateChartResponse(labels=[], datasets=[])
+
+    datasets: list[RateChartDataset] = []
+    for idx, (label, axis, by_date) in enumerate(series):
+        # Previous-close alignment: a day without a quote carries the last rate
+        # on or before it, so pairs with different trading calendars line up by
+        # date instead of by array position.
+        data: list[float | None] = []
+        last: float | None = None
+        for day in labels:
+            if day in by_date:
+                last = by_date[day]
+            data.append(last)
         datasets.append(
             RateChartDataset(
                 label=label,

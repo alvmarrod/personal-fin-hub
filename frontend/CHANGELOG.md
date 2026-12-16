@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.51.1] — 2026-12-16
+
+### Fixed
+
+- **Exchange-rate chart**: pairs with different trading calendars now plot on their actual dates, so the latest USD/EUR, JPY/USD and EUR/JPY values appear on the latest date instead of ending days earlier. Served by backend 0.43.1.
+
 ## [0.51.0] — 2026-12-12
 
 ### Added

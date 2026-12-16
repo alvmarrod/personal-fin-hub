@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.43.1] — 2026-12-16
+
+### Fixed
+
+- **FX rate chart dates**: `GET /currencies/rate-chart` now aligns every pair to the union of trading dates and forward-fills the previous close, instead of plotting each series positionally against the first pair's dates. Pairs with different market holidays (e.g. EUR/USD vs EUR/JPY) no longer appear to stop updating.
+
 ## [0.43.0] — 2026-12-12
 
 ### Added
