@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from models.enums import (
     AssetClass,
@@ -1100,9 +1100,20 @@ class TransactionFeeResponse(BaseModel):
 class TransactionTaxCreate(BaseModel):
     transaction_id: int
     tax_definition_id: int
+    country_code: str | None = None
     tax_rate: float | None = None
-    tax_amount: float
+    tax_amount: float = Field(ge=0)
     currency: str
+
+    @field_validator("country_code")
+    @classmethod
+    def _normalize_country(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == "":
+            return None
+        value = value.strip().upper()
+        if len(value) != 2 or not value.isalpha():
+            raise ValueError("country_code must be a 2-letter ISO 3166-1 code")
+        return value
 
 
 class TransactionTaxResponse(BaseModel):
@@ -1110,6 +1121,7 @@ class TransactionTaxResponse(BaseModel):
     transaction_id: int
     tax_definition_id: int
     tax_name: str | None = None
+    country_code: str | None = None
     tax_rate: float | None = None
     tax_amount: float
     currency: str
@@ -1127,9 +1139,20 @@ class TransactionFeeInner(BaseModel):
 
 class TransactionTaxInner(BaseModel):
     tax_definition_id: int
+    country_code: str | None = None
     tax_rate: float | None = None
-    tax_amount: float
+    tax_amount: float = Field(ge=0)
     currency: str
+
+    @field_validator("country_code")
+    @classmethod
+    def _normalize_country(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == "":
+            return None
+        value = value.strip().upper()
+        if len(value) != 2 or not value.isalpha():
+            raise ValueError("country_code must be a 2-letter ISO 3166-1 code")
+        return value
 
 
 class FullTransactionCreate(BaseModel):
@@ -1542,8 +1565,9 @@ class TaxBaseRate(BaseModel):
 
 
 class TaxBaseCreate(BaseModel):
-    ruleset_key: str
-    name: str
+    liability_id: int | None = None
+    ruleset_key: str | None = None
+    name: str | None = None
     computation: Literal["progressive", "flat"]
     flat_rate: float | None = None
     year_start: int | None = None
@@ -1553,6 +1577,7 @@ class TaxBaseCreate(BaseModel):
 
 class TaxBaseResponse(BaseModel):
     id: int
+    liability_id: int | None = None
     ruleset_key: str
     name: str
     computation: Literal["progressive", "flat"]
@@ -1581,6 +1606,36 @@ class TaxDefinitionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TaxLiabilityCreate(BaseModel):
+    ruleset_key: str
+    tax_definition_id: int
+    country_code: str | None = None
+    year_start: int | None = None
+    rate: float | None = None
+
+    @field_validator("country_code")
+    @classmethod
+    def _normalize_country(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == "":
+            return None
+        value = value.strip().upper()
+        if len(value) != 2 or not value.isalpha():
+            raise ValueError("country_code must be a 2-letter ISO 3166-1 code")
+        return value
+
+
+class TaxLiabilityResponse(BaseModel):
+    id: int
+    ruleset_key: str
+    tax_definition_id: int
+    tax_definition_slug: str | None = None
+    tax_definition_name: str | None = None
+    country_code: str | None = None
+    year_start: int | None = None
+    rate: float | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
 class BrokerFeeDefinitionCreate(BaseModel):
     name: str
 
@@ -1600,8 +1655,10 @@ class TaxDefinitionLine(BaseModel):
     """Per-definition computed/confirmed resolution on one item (§17.12)."""
 
     tax_definition_id: int
+    liability_id: int | None = None
     slug: str
     name: str
+    country_code: str | None = None
     computed: float
     confirmed: float | None = None
 
@@ -1625,6 +1682,13 @@ class TaxablePnlItem(BaseModel):
     taxes: list[TaxDefinitionLine] = []  # per-definition breakdown (§17.11/§17.12)
 
 
+class CountryTaxTotal(BaseModel):
+    """Confirmed tax paid to one country in a fiscal year (display currency)."""
+
+    country_code: str | None = None  # None = legacy row with no country set
+    total: float
+
+
 class TaxablePnlFiscalYearExtended(BaseModel):
     """Extended fiscal year with tax computation (§17.9)."""
 
@@ -1637,9 +1701,13 @@ class TaxablePnlFiscalYearExtended(BaseModel):
     num_sells: int
     num_dividends: int
     tax_owed: dict[str, float] = {}
-    total_tax_owed: float | None = None  # year-level post-withholding total (§17.9); null when no base configured
+    total_tax_owed: float | None = (
+        None  # computed annual tax (§17.9); no withholding netting; null when no base configured
+    )
     confirmed: dict[str, float] = {}  # per-category confirmed amounts, display currency (§17.9/decision 5)
     total_confirmed: float = 0.0
+    confirmed_by_country: list[CountryTaxTotal] = []
+    computed_by_country: list[CountryTaxTotal] = []
     items: list[TaxablePnlItem] = []
 
 

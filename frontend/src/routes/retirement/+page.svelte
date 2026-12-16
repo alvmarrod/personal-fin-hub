@@ -299,34 +299,34 @@
     <div class="form">
       {#if mode === 'save_to_capital' || mode === 'save_to_income'}
         <FormField label={t('retirement.currentAge')} required>
-          <NumberInput bind:value={currentAge} min="0" max="119" step="1" aria-label={t('retirement.currentAge')} />
+          <NumberInput bind:value={currentAge} min="0" max="119" step="1" placeholder="e.g. 40" aria-label={t('retirement.currentAge')} />
         </FormField>
       {/if}
       <FormField label={t('retirement.retirementAge')} required>
-        <NumberInput bind:value={retirementAge} min="1" max="120" step="1" aria-label={t('retirement.retirementAge')} />
+        <NumberInput bind:value={retirementAge} min="1" max="120" step="1" placeholder="e.g. 65" aria-label={t('retirement.retirementAge')} />
       </FormField>
       {#if mode === 'income_from_capital' || mode === 'capital_for_income' || mode === 'save_to_income'}
         <FormField label={t('retirement.lifeExpectancy')} required>
-          <NumberInput bind:value={lifeExpectancy} min="1" max="120" step="1" aria-label={t('retirement.lifeExpectancy')} />
+          <NumberInput bind:value={lifeExpectancy} min="1" max="120" step="1" placeholder="e.g. 85" aria-label={t('retirement.lifeExpectancy')} />
         </FormField>
       {/if}
       {#if mode === 'save_to_capital' || mode === 'save_to_income'}
         <FormField label={t('retirement.currentSavings')}>
-          <NumberInput bind:value={currentSavings} min="0" step="0.01" aria-label={t('retirement.currentSavings')} />
+          <NumberInput bind:value={currentSavings} min="0" step="0.01" placeholder="e.g. 50000" aria-label={t('retirement.currentSavings')} />
         </FormField>
       {/if}
       {#if mode === 'income_from_capital' || mode === 'save_to_capital'}
         <FormField label={t('retirement.capitalAtRetirement')} required>
-          <NumberInput bind:value={capitalAtRetirement} min="0" step="0.01" aria-label={t('retirement.capitalAtRetirement')} />
+          <NumberInput bind:value={capitalAtRetirement} min="0" step="0.01" placeholder="e.g. 500000" aria-label={t('retirement.capitalAtRetirement')} />
         </FormField>
       {/if}
       {#if mode === 'capital_for_income' || mode === 'save_to_income'}
         <FormField label={t('retirement.monthlyIncome')} required>
-          <NumberInput bind:value={targetMonthlyIncome} min="0" step="0.01" aria-label={t('retirement.monthlyIncome')} />
+          <NumberInput bind:value={targetMonthlyIncome} min="0" step="0.01" placeholder="e.g. 2500" aria-label={t('retirement.monthlyIncome')} />
         </FormField>
       {/if}
       <FormField label={t('retirement.annualReturn')} required>
-        <NumberInput bind:value={annualReturn} min="-20" max="30" step="0.1" aria-label={t('retirement.annualReturn')} />
+        <NumberInput bind:value={annualReturn} min="-20" max="30" step="0.1" placeholder="e.g. 5" aria-label={t('retirement.annualReturn')} />
       </FormField>
 
       <div class="form-actions">

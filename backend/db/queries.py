@@ -1296,10 +1296,11 @@ def create_tax(
     tax_amount: float,
     currency: str,
     tax_rate: float | None = None,
+    country_code: str | None = None,
 ) -> int:
     cursor = conn.execute(
-        "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, tax_rate, tax_amount, currency, profile_id) VALUES (?, ?, ?, ?, ?, ?)",
-        (transaction_id, tax_definition_id, tax_rate, tax_amount, currency, _pid(conn)),
+        "INSERT INTO transaction_taxes (transaction_id, tax_definition_id, country_code, tax_rate, tax_amount, currency, profile_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (transaction_id, tax_definition_id, country_code, tax_rate, tax_amount, currency, _pid(conn)),
     )
     return _lastrowid(cursor)
 
@@ -1342,11 +1343,13 @@ def update_tax(
     tax_amount: float,
     currency: str,
     tax_rate: float | None = None,
+    country_code: str | None = None,
 ) -> bool:
     cursor = conn.execute(
-        "UPDATE transaction_taxes SET transaction_id = ?, tax_definition_id = ?, tax_rate = ?, tax_amount = ?, currency = ? WHERE id = ?"
+        "UPDATE transaction_taxes SET transaction_id = ?, tax_definition_id = ?, country_code = ?, tax_rate = ?, tax_amount = ?, currency = ? WHERE id = ?"
         + _profile_clause(conn),
-        (transaction_id, tax_definition_id, tax_rate, tax_amount, currency, tax_id) + _profile_params(conn),
+        (transaction_id, tax_definition_id, country_code, tax_rate, tax_amount, currency, tax_id)
+        + _profile_params(conn),
     )
     return cursor.rowcount > 0
 
@@ -2221,23 +2224,25 @@ def count_profiles(conn: sqlite3.Connection) -> int:
 
 def create_tax_base(
     conn: sqlite3.Connection,
-    ruleset_key: str,
-    name: str,
+    ruleset_key: str | None,
+    name: str | None,
     computation: str,
     flat_rate: float | None = None,
     year_start: int | None = None,
+    liability_id: int | None = None,
 ) -> int:
     cursor = conn.execute(
-        """INSERT INTO tax_bases (ruleset_key, name, computation, flat_rate, year_start)
-           VALUES (?, ?, ?, ?, ?)""",
-        (ruleset_key, name, computation, flat_rate, year_start),
+        """INSERT INTO tax_bases (ruleset_key, name, computation, flat_rate, year_start, liability_id)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (ruleset_key or "", name or "", computation, flat_rate, year_start, liability_id),
     )
     return _lastrowid(cursor)
 
 
 def get_tax_base(conn: sqlite3.Connection, base_id: int) -> dict | None:
     row = conn.execute(
-        "SELECT id, ruleset_key, name, computation, flat_rate, year_start FROM tax_bases WHERE id = ?",
+        """SELECT id, ruleset_key, name, computation, flat_rate, year_start, liability_id
+           FROM tax_bases WHERE id = ?""",
         (base_id,),
     ).fetchone()
     return dict(row) if row else None
@@ -2245,7 +2250,17 @@ def get_tax_base(conn: sqlite3.Connection, base_id: int) -> dict | None:
 
 def get_all_tax_bases(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
-        "SELECT id, ruleset_key, name, computation, flat_rate, year_start FROM tax_bases ORDER BY ruleset_key, year_start"
+        """SELECT id, ruleset_key, name, computation, flat_rate, year_start, liability_id
+           FROM tax_bases ORDER BY ruleset_key, year_start, id"""
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_bases_by_liability(conn: sqlite3.Connection, liability_id: int) -> list[dict]:
+    rows = conn.execute(
+        """SELECT id, ruleset_key, name, computation, flat_rate, year_start, liability_id
+           FROM tax_bases WHERE liability_id = ? ORDER BY id""",
+        (liability_id,),
     ).fetchall()
     return [dict(r) for r in rows]
 
@@ -2253,17 +2268,18 @@ def get_all_tax_bases(conn: sqlite3.Connection) -> list[dict]:
 def update_tax_base(
     conn: sqlite3.Connection,
     base_id: int,
-    ruleset_key: str,
-    name: str,
+    ruleset_key: str | None,
+    name: str | None,
     computation: str,
     flat_rate: float | None = None,
     year_start: int | None = None,
+    liability_id: int | None = None,
 ) -> bool:
     cursor = conn.execute(
         """UPDATE tax_bases
-           SET ruleset_key = ?, name = ?, computation = ?, flat_rate = ?, year_start = ?
+           SET ruleset_key = ?, name = ?, computation = ?, flat_rate = ?, year_start = ?, liability_id = ?
            WHERE id = ?""",
-        (ruleset_key, name, computation, flat_rate, year_start, base_id),
+        (ruleset_key or "", name or "", computation, flat_rate, year_start, liability_id, base_id),
     )
     return cursor.rowcount > 0
 
@@ -2371,6 +2387,107 @@ def get_tax_definition_by_slug(conn: sqlite3.Connection, slug: str) -> dict | No
         (slug,),
     ).fetchone()
     return dict(row) if row else None
+
+
+def create_tax_liability(
+    conn: sqlite3.Connection,
+    ruleset_key: str,
+    tax_definition_id: int,
+    country_code: str | None = None,
+    year_start: int | None = None,
+    rate: float | None = None,
+) -> int:
+    cursor = conn.execute(
+        """INSERT INTO tax_liabilities
+               (ruleset_key, tax_definition_id, country_code, year_start, rate)
+           VALUES (?, ?, ?, ?, ?)""",
+        (ruleset_key, tax_definition_id, country_code, year_start, rate),
+    )
+    return _lastrowid(cursor)
+
+
+def get_tax_liability(conn: sqlite3.Connection, liability_id: int) -> dict | None:
+    row = conn.execute(
+        """SELECT l.id, l.ruleset_key, l.tax_definition_id, l.country_code, l.year_start, l.rate,
+                  d.slug AS tax_definition_slug, d.name AS tax_definition_name
+           FROM tax_liabilities l
+           JOIN tax_definitions d ON d.id = l.tax_definition_id
+           WHERE l.id = ?""",
+        (liability_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def get_all_tax_liabilities(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        """SELECT l.id, l.ruleset_key, l.tax_definition_id, l.country_code, l.year_start, l.rate,
+                  d.slug AS tax_definition_slug, d.name AS tax_definition_name
+           FROM tax_liabilities l
+           JOIN tax_definitions d ON d.id = l.tax_definition_id
+           ORDER BY l.ruleset_key, d.name, l.id"""
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_tax_liability_by_identity(
+    conn: sqlite3.Connection,
+    ruleset_key: str,
+    tax_definition_id: int,
+    country_code: str | None,
+    year_start: int | None,
+) -> dict | None:
+    row = conn.execute(
+        """SELECT id, ruleset_key, tax_definition_id, country_code, year_start, rate
+           FROM tax_liabilities
+           WHERE ruleset_key = ? AND tax_definition_id = ?
+             AND COALESCE(country_code, '') = COALESCE(?, '')
+             AND COALESCE(year_start, 0) = COALESCE(?, 0)""",
+        (ruleset_key, tax_definition_id, country_code, year_start),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def get_tax_liabilities_for_ruleset(conn: sqlite3.Connection, ruleset_key: str) -> list[dict]:
+    rows = conn.execute(
+        """SELECT l.id, l.id AS liability_id, l.ruleset_key, l.tax_definition_id, l.country_code,
+                  l.year_start, l.rate, d.slug, d.name
+           FROM tax_liabilities l
+           JOIN tax_definitions d ON d.id = l.tax_definition_id
+           WHERE l.ruleset_key = ?
+           ORDER BY l.id""",
+        (ruleset_key,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def update_tax_liability(
+    conn: sqlite3.Connection,
+    liability_id: int,
+    ruleset_key: str,
+    tax_definition_id: int,
+    country_code: str | None = None,
+    year_start: int | None = None,
+    rate: float | None = None,
+) -> bool:
+    cursor = conn.execute(
+        """UPDATE tax_liabilities
+           SET ruleset_key = ?, tax_definition_id = ?, country_code = ?, year_start = ?, rate = ?
+           WHERE id = ?""",
+        (ruleset_key, tax_definition_id, country_code, year_start, rate, liability_id),
+    )
+    return cursor.rowcount > 0
+
+
+def delete_tax_liability(conn: sqlite3.Connection, liability_id: int) -> bool:
+    cursor = conn.execute("DELETE FROM tax_liabilities WHERE id = ?", (liability_id,))
+    return cursor.rowcount > 0
+
+
+def count_tax_liabilities_for_definition(conn: sqlite3.Connection, definition_id: int) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) AS c FROM tax_liabilities WHERE tax_definition_id = ?", (definition_id,)
+    ).fetchone()
+    return int(row["c"])
 
 
 def create_broker_fee_definition(conn: sqlite3.Connection, name: str) -> int:

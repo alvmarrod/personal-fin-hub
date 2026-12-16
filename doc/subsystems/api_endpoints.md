@@ -12,12 +12,13 @@
 | `/transactions/{id}/full` | GET | Get transaction with fees and taxes |
 | `/transactions/batch` | POST | Bulk create transactions |
 | **Transaction Fees** | GET, POST, PUT, DELETE `/transaction-fees` | 1:N with transactions |
-| **Transaction Taxes** | GET, POST, PUT, DELETE `/transaction-taxes` | 1:N with transactions (including withholding) |
+| **Transaction Taxes** | GET, POST, PUT, DELETE `/transaction-taxes` | 1:N with transactions; each row carries the optional `country_code` of the applied tax |
 | **Entities** | GET, POST, PUT, DELETE `/entities` | Brokers, exchanges, counterparties |
 | **Fiscal Exemptions** | GET, POST, PUT, DELETE `/fiscal-exemptions` | Tax exemption types |
 | **Fiscal Periods** | GET, POST, PUT, DELETE `/fiscal-periods` | Rule-per-date-range assignment (UC-56); rejects overlapping periods |
 | **Tax Bases** | GET, POST, PUT, DELETE `/tax-bases` | Ruleset/year-computation rows with nested categories and progressive brackets (UC-49); replaces the retired `/tax-rates` |
-| **Tax Definitions** | GET, POST, PUT, DELETE `/tax-definitions` | Per-operation taxes/levies with a stable slug; deletion rejected while confirmed `transaction_taxes` rows reference them |
+| **Tax Definitions** | GET, POST, PUT, DELETE `/tax-definitions` | Tax identities (name/slug); deletion rejected while confirmed rows or liabilities reference them |
+| **Tax Liabilities** | GET, POST, PUT, DELETE `/tax-liabilities` | Ruleset + definition + country + optional year rate; unique per identity; deletion removes its linked tax base |
 | **Broker Fee Definitions** | GET, POST, PUT, DELETE `/broker-fee-definitions` | Pure broker-fee catalog; deletion rejected while `transaction_fees` rows reference them |
 | **Currencies** | GET `/currencies`, GET `/currencies/rates`, GET `/currencies/rates/{code}/{base_code}`, GET `/currencies/rates/{code}/{base_code}/history`, POST `/currencies/sync`, GET `/currencies/holdings`, GET `/currencies/rate-chart` | Read-only + sync. No CRUD UI exposed. |
 | **Prices** | GET, POST, PUT, DELETE `/prices` | Daily/timestamped market prices |

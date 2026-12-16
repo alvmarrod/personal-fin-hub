@@ -207,12 +207,15 @@ class TestTaxService(unittest.TestCase):
             tax_amount=150.0,
             currency="USD",
             tax_rate=0.15,
+            country_code="es",
         )
         result = svc.create(body)
         self.assertEqual(result.tax_definition_id, self.cg_def)
         self.assertEqual(result.tax_amount, 150.0)
         self.assertEqual(result.tax_rate, 0.15)
+        self.assertEqual(result.country_code, "ES")
         self.assertIsNotNone(result.id)
+        self.assertEqual(svc.get(result.id).country_code, "ES")
 
     def test_create_without_rate(self):
         svc = self.import_svc()
@@ -361,6 +364,7 @@ class TestTaxRoutes(unittest.TestCase):
             json={
                 "transaction_id": self.tx_id,
                 "tax_definition_id": self.cg_def,
+                "country_code": "jp",
                 "tax_amount": 150.0,
                 "currency": "USD",
                 "tax_rate": 0.15,
@@ -369,8 +373,21 @@ class TestTaxRoutes(unittest.TestCase):
         self.assertEqual(resp.status_code, 201)
         data = resp.json()
         self.assertEqual(data["tax_definition_id"], self.cg_def)
+        self.assertEqual(data["country_code"], "JP")
         self.assertEqual(data["tax_amount"], 150.0)
         self.assertIn("id", data)
+
+    def test_create_rejects_negative_amount(self):
+        resp = client.post(
+            "/api/v1/transaction-taxes",
+            json={
+                "transaction_id": self.tx_id,
+                "tax_definition_id": self.cg_def,
+                "tax_amount": -150.0,
+                "currency": "USD",
+            },
+        )
+        self.assertEqual(resp.status_code, 422)
 
     def test_create_bad_transaction(self):
         resp = client.post(

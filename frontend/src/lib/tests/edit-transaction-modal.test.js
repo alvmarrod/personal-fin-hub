@@ -64,6 +64,51 @@ function renderModal() {
   });
 }
 
+describe('EditTransactionModal tax country and sign', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setLocale('en-US');
+    apiMock.put.mockResolvedValue({});
+  });
+
+  afterEach(cleanup);
+
+  it('strips a legacy negative amount and shows the warning', async () => {
+    apiMock.get.mockResolvedValue({
+      fees: [],
+      taxes: [{ id: 11, tax_definition_id: 2, tax_amount: -9.5, currency: 'EUR' }],
+    });
+    renderModal();
+
+    expect(await screen.findByDisplayValue('9.5')).toBeTruthy();
+    expect(await screen.findByText('Tax amounts cannot be negative. The sign was removed.')).toBeTruthy();
+  });
+
+  it('sends the selected country on the tax row', async () => {
+    apiMock.get.mockResolvedValue({
+      fees: [],
+      taxes: [{ id: 11, tax_definition_id: 2, tax_amount: 9.5, currency: 'EUR' }],
+    });
+    const { container } = renderModal();
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('select').length).toBeGreaterThan(2);
+    });
+    const countrySelect = [...container.querySelectorAll('select')].find((select) =>
+      [...select.options].some((option) => option.textContent === 'Spain')
+    );
+    expect(countrySelect).toBeTruthy();
+    fireEvent.change(countrySelect, { target: { value: 'ES' } });
+    fireEvent.click(screen.getByText('Save'));
+
+    await waitFor(() => {
+      expect(apiMock.put).toHaveBeenCalledTimes(1);
+    });
+    const payload = apiMock.put.mock.calls[0][1];
+    expect(payload.taxes[0]).toEqual(expect.objectContaining({ country_code: 'ES', tax_amount: 9.5 }));
+  });
+});
+
 describe('EditTransactionModal fee removal persistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();

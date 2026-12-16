@@ -164,6 +164,7 @@ Covers all implemented and planned operations. Each use case describes:
 | UC-49 | Manage Tax Rates | ✅ |
 | UC-50 | View Tax Owed (per fiscal year) | ✅ |
 | UC-51 | Set Profile Default Ruleset | ✅ |
+| UC-52 | Manage Tax Liabilities | ✅ |
 
 ### Tier 10 — Retirement Planning
 

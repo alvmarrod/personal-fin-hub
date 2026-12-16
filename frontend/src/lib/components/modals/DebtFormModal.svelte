@@ -231,16 +231,16 @@
             <Select bind:value={currency} options={currencyOptions} disabled={editing} />
           </FormField>
           <FormField label={t('debt.principal')} required>
-            <NumberInput bind:value={principal} min="0" step="0.01" disabled={editing} />
+            <NumberInput bind:value={principal} min="0" step="0.01" placeholder="e.g. 10000" disabled={editing} />
           </FormField>
           <FormField label={t('debt.startDate')}>
             <input class="input" type="date" bind:value={startDate} disabled={editing} />
           </FormField>
           <FormField label={t('debt.annualRate')}>
-            <NumberInput bind:value={annualRate} min="0" max="100" step="0.01" disabled={editing} />
+            <NumberInput bind:value={annualRate} min="0" max="100" step="0.01" placeholder="e.g. 2.5" disabled={editing} />
           </FormField>
           <FormField label={t('debt.termMonths')}>
-            <NumberInput bind:value={termMonths} min="1" step="1" />
+            <NumberInput bind:value={termMonths} min="1" step="1" placeholder="e.g. 36" />
           </FormField>
           <FormField label={t('debt.maturityDate')}>
             <input class="input" type="date" bind:value={maturityDate} />
@@ -250,11 +250,11 @@
           </FormField>
           {#if installmentMode === 'equal_payment'}
             <FormField label={t('debt.installmentAmount')}>
-              <NumberInput bind:value={installmentAmount} min="0" step="0.01" />
+              <NumberInput bind:value={installmentAmount} min="0" step="0.01" placeholder="e.g. 350.25" />
             </FormField>
           {:else if installmentMode === 'equal_principal'}
             <FormField label={t('debt.principalPerInstallment')}>
-              <NumberInput bind:value={principalPerInstallment} min="0" step="0.01" />
+              <NumberInput bind:value={principalPerInstallment} min="0" step="0.01" placeholder="e.g. 300" />
             </FormField>
           {/if}
           <FormField label={t('debt.dayCount')}>

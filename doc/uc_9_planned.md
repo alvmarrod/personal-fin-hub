@@ -171,13 +171,15 @@ Operations that are designed but not yet implemented. These use cases define the
 
 ## UC-49: Manage Tax Bases & Definitions
 
+> **Updated by UC-52**: definitions are tax identities; ruleset/rate/country computations live on `tax_liabilities`, and bases link to a liability.
+
 **Trigger**: User configures a ruleset's annual tax computation (brackets or flat rate) and its per-operation tax/levy definitions (e.g., updating Spain's progressive savings-income bands for a new tax year, or adding Spain's Tasa Tobin)
 
 **Modeling decision**:
 
 - Annual tax computation and per-operation levies are both **data** (not code), replacing the `TaxModel` classes and the `tax_rates` table. See `doc/plans/tax_definitions_engine.md`.
 - `tax_bases`: one row per ruleset (+ optional `year_start`), declares `computation` (`progressive` or `flat`) and, for flat, the rate directly. `tax_base_categories` declares which income categories (`capital_gains`/`dividends`/`interest`) feed it — fixed per ruleset, not year-versioned. `tax_base_rates` holds bracket rows, only when `computation = 'progressive'`.
-- `tax_definitions`: per-operation taxes/levies (Tasa Tobin, foreign withholding), each with a stable `slug`, an optional `ruleset_key` (NULL = generic, e.g. foreign withholding), and a `rate` (NULL/0 = never auto-applies — always user-entered).
+- `tax_definitions`: per-operation taxes/levies (Tasa Tobin, foreign withholding, local tax), each with a stable `slug`, an optional `ruleset_key` (NULL = generic, e.g. foreign withholding), and a `rate` (NULL/0 = never auto-applies — always user-entered). The applied `transaction_taxes` row records the optional `country_code`; the definition itself is country-agnostic.
 - `broker_fee_definitions`: a parallel, ruleset-independent catalog (name only) for naming broker commissions — same CRUD pattern, no formula.
 - No profile-level overrides on any of these tables (unlike the old `tax_rates.profile_id`) — a user corrects a specific operation's amount via a confirmed `transaction_taxes` row (UC-50) instead, never the definition's own rate.
 - Initial rows seeded per ruleset (Spain `progressive` with its own bracket set, Japan `flat` with its own rate, `default` = copy of Spain) — exact rates/brackets TBD at seeding time, not specified in this document; migration applied (`021_tax_schema_v2`–`023_seed_tax_catalog`).
@@ -205,7 +207,7 @@ Operations that are designed but not yet implemented. These use cases define the
 - Items show: kind, instrument, date, taxable_amount, rule, tax_owed, and each linked `tax_definitions` row's own confirmed/computed resolution.
 - Year rows are expandable (inline drill-down) to show itemized transactions.
 
-Each item's own `tax_owed` is computed by where it falls chronologically as the year's brackets fill up (decision 10 in `doc/plans/tax_definitions_engine.md`), not by a proportional split. Foreign withholding is deducted from the year's `total_tax` only — pooled at the whole `tax_bases` row, never attributed back to individual items (decision 8). Manually overriding the final combined `tax_owed` does not apply (decision 9); the user can still correct any individual `transaction_taxes` row, never the combined total directly.
+Each item's own `tax_owed` is computed by where it falls chronologically as the year's brackets fill up (decision 10 in `doc/plans/tax_definitions_engine.md`), not by a proportional split. Confirmed taxes are informational and never reduce the computed annual tax; there is no automatic double-taxation relief between countries (decision 8). Manually overriding the final combined `tax_owed` does not apply (decision 9); the user can still correct any individual `transaction_taxes` row, never the combined total directly.
 
 **Entities affected**: `tax_bases` (read), `tax_definitions` (read), `transaction_taxes` (read), `transactions` (read), `fiscal_exemptions` (read)
 
@@ -237,3 +239,27 @@ Each item's own `tax_owed` is computed by where it falls chronologically as the 
 **UI pages**: Settings (`/settings`) — default ruleset display/edit; Tax page (`/tax`) — header shows resolved default
 
 **See**: `doc/plans/tax_page.md`, `calculations/finance.md` §17.13
+
+---
+
+## UC-52: Manage Tax Liabilities
+
+**Trigger**: User reviews which tax obligations a ruleset computes, adds a foreign obligation explicitly, or creates a liability from a confirmed tax
+
+**Modeling decision**:
+
+- A ruleset is composed of a P&L conversion rule and fiscal-year start (code) plus zero or more **tax liabilities** (data). A ruleset with no liabilities computes nothing; confirmed taxes still work.
+- A `tax_definition` is a tax identity (`slug`, `name`) shared by liability computation and confirmed `transaction_taxes` rows.
+- A `tax_liability` binds `ruleset_key + tax_definition_id + country_code + year_start` and is annual (has `tax_bases`), per-operation (`rate`), or manual (neither).
+- Computed totals include every computed liability (annual bases + per-operation rates). Computed lines carry `liability_id`, `tax_definition_id` and `country_code`; confirmed matching uses definition + country.
+- Foreign-country taxes are confirmed-only definitions with no seeded liability; the app never infers them. Only residence-country/generic liabilities are seeded (`spain_savings`, `japan_capital`, `default_savings`, `spain_itf`).
+- No automatic netting or treaty relief; confirmed taxes are informational.
+- A confirmed tax line without a linked liability offers **Create liability** (prefilled ruleset, definition, country, fiscal year; reuses an identical liability).
+
+**Entities affected**: `tax_liabilities`, `tax_definitions`, `tax_bases`, `tax_base_categories`, `tax_base_rates` (write); `transaction_taxes` (read)
+
+**API**: `GET/POST/PUT/DELETE /tax-liabilities`; `GET /tax-bases`, `GET /tax-definitions`
+
+**UI pages**: Settings (`/settings`) Tax Liabilities/Definitions/Bases; Tax page (`/tax`) country split and Create liability
+
+**See**: `doc/plans/tax_liabilities.md`, `calculations/finance.md` §17.7–§17.12

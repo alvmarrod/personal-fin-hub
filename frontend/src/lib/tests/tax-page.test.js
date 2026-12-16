@@ -48,6 +48,11 @@ const taxData = {
       total_tax_owed: 296.95,
       confirmed: { capital_gains: 12.5, dividends: 18.4 },
       total_confirmed: 30.9,
+      confirmed_by_country: [
+        { country_code: 'ES', total: 12.5 },
+        { country_code: 'JP', total: 18.4 },
+      ],
+      computed_by_country: [{ country_code: 'ES', total: 296.95 }],
       items: [
         {
           transaction_id: 901,
@@ -117,6 +122,9 @@ describe('tax page', () => {
     fireEvent.click(screen.getByText('2025'));
     await screen.findByText('AAPL');
 
+    expect(screen.getByText('By country')).toBeTruthy();
+    expect(screen.getAllByText('Japan').length).toBeGreaterThan(0);
+
     const countBtn = screen.getByText('2 tax(es)');
     expect(countBtn).toBeTruthy();
     expect(screen.queryByText('Tasa Tobin')).toBeNull();
@@ -127,6 +135,7 @@ describe('tax page', () => {
       expect(screen.getByText('Foreign withholding')).toBeTruthy();
     });
     expect(container.querySelectorAll('.taxes-row').length).toBe(1);
+    expect(screen.getAllByText('Create liability').length).toBeGreaterThan(0);
   });
 
   it('renders null item tax_owed as "-" and confirmed-only definitions with computed 0', async () => {

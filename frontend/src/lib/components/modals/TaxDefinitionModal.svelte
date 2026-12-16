@@ -2,7 +2,6 @@
   import Modal from '../Modal.svelte';
   import FormField from '../FormField.svelte';
   import TextInput from '../TextInput.svelte';
-  import Select from '../Select.svelte';
   import Button from '../Button.svelte';
   import { crud } from '../../api/analytics';
   import { t } from '$lib/i18n/index.svelte';
@@ -18,17 +17,6 @@
   let name = $state('');
   let slug = $state('');
   let slugTouched = $state(false);
-  let rulesetKey = $state('');
-  let rate = $state('');
-  let yearStart = $state('');
-
-  const rulesetOptions = [
-    { value: '', label: t('taxDefinitions.rulesetGeneric') },
-    ...['spain', 'japan', 'default', 'latest', 'none'].map((key) => ({
-      value: key,
-      label: t(`fiscalRules.rule.${key}`),
-    })),
-  ];
 
   function slugify(value) {
     return value
@@ -49,9 +37,6 @@
       name = definition ? definition.name : '';
       slug = definition ? definition.slug : '';
       slugTouched = Boolean(definition);
-      rulesetKey = definition && definition.ruleset_key ? definition.ruleset_key : '';
-      rate = definition && definition.rate != null ? String(definition.rate) : '';
-      yearStart = definition && definition.year_start != null ? String(definition.year_start) : '';
       error = '';
     }
   });
@@ -66,20 +51,12 @@
       error = t('taxDefinitions.validation.slug');
       return;
     }
-    const parsedRate = rate.trim() === '' ? null : parseFloat(rate);
-    if (parsedRate != null && (isNaN(parsedRate) || parsedRate < 0 || parsedRate > 1)) {
-      error = t('taxDefinitions.validation.rateRange');
-      return;
-    }
     submitting = true;
     error = '';
     try {
       const payload = {
         slug: slugValue,
-        ruleset_key: rulesetKey === '' ? null : rulesetKey,
         name: name.trim(),
-        rate: parsedRate,
-        year_start: yearStart ? parseInt(yearStart, 10) : null,
       };
       if (definition) {
         await crud.taxDefinitions.update(definition.id, payload);
@@ -98,29 +75,16 @@
 
 <Modal {open} {onclose} title={definition ? t('taxDefinitions.editTitle') : t('taxDefinitions.addTitle')} size="md">
   <ModalForm>
-    <div class="form-row">
-      <FormField label={t('taxDefinitions.nameLabel')} required>
-        <TextInput bind:value={name} oninput={handleNameInput} aria-label={t('taxDefinitions.nameLabel')} />
-      </FormField>
-      <FormField label={t('taxDefinitions.rulesetLabel')}>
-        <Select bind:value={rulesetKey} options={rulesetOptions} aria-label={t('taxDefinitions.rulesetLabel')} />
-      </FormField>
-    </div>
-    <div class="form-row">
-      <FormField label={t('taxDefinitions.slugLabel')} required>
-        <TextInput
-          bind:value={slug}
-          oninput={() => { slugTouched = true; }}
-          aria-label={t('taxDefinitions.slugLabel')}
-        />
-      </FormField>
-      <FormField label={t('taxDefinitions.yearStart')}>
-        <TextInput bind:value={yearStart} type="number" min="2000" placeholder={t('taxDefinitions.allYears')} aria-label={t('taxDefinitions.yearStart')} />
-      </FormField>
-    </div>
-    <FormField label={t('taxDefinitions.rateLabel')}>
-      <TextInput bind:value={rate} type="number" step="0.0001" min="0" max="1" placeholder="0.002" aria-label={t('taxDefinitions.rateLabel')} />
-      <p class="form-hint">{t('taxDefinitions.rateOptional')}</p>
+    <FormField label={t('taxDefinitions.nameLabel')} required>
+      <TextInput bind:value={name} oninput={handleNameInput} aria-label={t('taxDefinitions.nameLabel')} />
+    </FormField>
+    <FormField label={t('taxDefinitions.slugLabel')} required>
+      <TextInput
+        bind:value={slug}
+        oninput={() => { slugTouched = true; }}
+        aria-label={t('taxDefinitions.slugLabel')}
+      />
+      <p class="form-hint">{t('taxDefinitions.identityHint')}</p>
     </FormField>
     {#if error}
       <FormError message={error} />
@@ -135,17 +99,9 @@
 </Modal>
 
 <style>
-
-  .form-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-4);
-  }
-
   .form-hint {
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     margin: var(--space-1) 0 0 0;
   }
-
 </style>

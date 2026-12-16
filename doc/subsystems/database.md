@@ -143,7 +143,8 @@ Attachment table linking the generated `FX_CONVERSION` that funds an `INVESTMENT
 |--------|------|-------------|
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT |
 | `transaction_id` | INTEGER | NOT NULL, REFERENCES transactions(id) |
-| `tax_definition_id` | INTEGER | NOT NULL, REFERENCES tax_definitions(id) — see `doc/plans/tax_definitions_engine.md` |
+| `tax_definition_id` | INTEGER | NOT NULL, REFERENCES tax_definitions(id) — tax identity, see `doc/plans/tax_liabilities.md` |
+| `country_code` | TEXT | NULL, ISO 3166-1 alpha-2 country that levied this applied tax. NULL = not set (legacy rows); the transaction editor warns |
 | `tax_rate` | REAL | |
 | `tax_amount` | REAL | |
 | `currency` | TEXT | NOT NULL, REFERENCES currencies(code) |
@@ -476,16 +477,20 @@ Only present when the parent `tax_bases.computation = 'progressive'`.
 
 ### tax_definitions
 
+Tax identity (`slug`, `name`), shared by computed liabilities and confirmed `transaction_taxes` rows. Legacy columns `ruleset_key`, `rate`, `year_start` remain for migration compatibility and are ignored when liabilities exist. Seeded slugs include `spain_savings`, `japan_capital`, `default_savings`, `spain_itf`, `foreign_withholding` and `local_tax`. See `doc/plans/tax_liabilities.md`.
+
+### tax_liabilities
+
 | Column | Type | Constraints |
 |--------|------|-------------|
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT |
-| `slug` | TEXT | NOT NULL, UNIQUE — stable reference for tax_bases formulas, e.g. `foreign_withholding` |
-| `ruleset_key` | TEXT | NULL = generic, not tied to one country (e.g. foreign withholding) |
-| `name` | TEXT | NOT NULL |
-| `rate` | REAL | NULL/0 = never auto-applies; computed as `rate × the operation's own gross amount` when set |
-| `year_start` | INTEGER | NULL = default/fallback for all years |
+| `ruleset_key` | TEXT | NOT NULL |
+| `tax_definition_id` | INTEGER | NOT NULL, REFERENCES tax_definitions(id) |
+| `country_code` | TEXT | NULL, ISO 3166-1 alpha-2 (default ruleset NULL) |
+| `year_start` | INTEGER | NULL = all years |
+| `rate` | REAL | per-operation rate (0–1); NULL for annual/manual liabilities |
 
-Per-operation taxes/levies (state impositions — capital gains, dividends, Spain's Tasa Tobin, foreign withholding). Linked from `transaction_taxes.tax_definition_id`. See `doc/plans/tax_definitions_engine.md`.
+Unique per `(ruleset_key, tax_definition_id, COALESCE(country_code, ''), COALESCE(year_start, 0))`. An annual liability has a `tax_bases` row with `tax_bases.liability_id`; a per-operation liability uses `rate`; a manual liability has neither and is confirmed-only. Zero or more liabilities per ruleset. See `doc/plans/tax_liabilities.md`.
 
 ### broker_fee_definitions
 
@@ -530,7 +535,7 @@ Pure catalog, no formula — the user selects a named fee and enters its amount 
 
 - Denormalized schema optimized for analytics
 - Tax bases (`tax_bases` + `tax_base_categories` + `tax_base_rates`) and per-operation tax/fee definitions (`tax_definitions`, `broker_fee_definitions`) are user-editable data, not code — see `doc/plans/tax_definitions_engine.md`.
-- Dividend withholding is modeled as a generic `tax_definitions` row (`slug='foreign_withholding'`, `rate=NULL`) linked via `transaction_taxes.tax_definition_id` on dividend (`income_category='dividends'`) transactions — never auto-applied, always user-entered.
+- Dividend withholding is modeled as a generic `tax_definitions` row (`slug='foreign_withholding'`, `rate=NULL`) with no liability, linked via `transaction_taxes.tax_definition_id` on dividend (`income_category='dividends'`) transactions — never auto-applied, always user-entered. A local levy uses the `local_tax` slug. The same definition can appear twice with different `country_code` values; confirmed taxes are informational and never reduce the computed annual tax. Migration `040_abs_transaction_tax_amount` normalizes legacy negative amounts with `ABS`; `041_tax_liabilities` creates the liability catalog.
 - portfolio_assets.is_active can be derived from transactions but denormalized for performance
 - portfolio_assets has no entity column: entity is transaction-level (`transactions.entity_id`). A single portfolio asset may hold buys at more than one entity. FIFO cost basis and position accounting run per `(portfolio_asset, entity)` (see `calculations/finance.md` §10); the asset's own row aggregates across its entities.
 - balance_snapshots anchor the cash balance of an (entity, cash_pocket) pair to a known value at a point in time. Cash pocket = `COALESCE(payment_currency, currency)` — the currency in which the cash actually lands. The snapshot's `amount` is the target balance at its `timestamp`; a signed `BALANCE_ADJUSTMENT` transaction (linked via `transactions.balance_snapshot_id`) reconciles the gap between the target and the transactions recorded before it. Injected (inferred-cash) adjustments are standalone (`balance_snapshot_id = NULL`) and attach to the same-day spends they fund through `balance_adjustment_links`; deleting the last linked spend deletes the adjustment. Spends persist their cash-handling choice in `cash_handling`.

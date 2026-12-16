@@ -16,6 +16,8 @@
   import FiscalPeriodModal from '$lib/components/modals/FiscalPeriodModal.svelte';
   import TaxBaseModal from '$lib/components/modals/TaxBaseModal.svelte';
   import TaxDefinitionModal from '$lib/components/modals/TaxDefinitionModal.svelte';
+  import TaxLiabilityModal from '$lib/components/modals/TaxLiabilityModal.svelte';
+  import { countryLabel } from '$lib/utils/countries.js';
   import BrokerFeeDefinitionModal from '$lib/components/modals/BrokerFeeDefinitionModal.svelte';
   import FiscalCalendarStrip from '$lib/components/FiscalCalendarStrip.svelte';
   import { crud } from '$lib/api/analytics.js';
@@ -75,6 +77,14 @@
   let editingTaxDefinition = $state(null);
   let deletingTaxDefinition = $state(null);
 
+  let taxLiabilities = $state([]);
+  let taxLiabilityModalOpen = $state(false);
+  let editingTaxLiability = $state(null);
+  let deletingTaxLiability = $state(null);
+  let definitionNames = $derived(
+    Object.fromEntries(taxDefinitions.map((d) => [String(d.id), d.name])),
+  );
+
   let brokerFees = $state([]);
   let brokerFeeModalOpen = $state(false);
   let editingBrokerFee = $state(null);
@@ -117,6 +127,7 @@
     loadFiscalPeriods().catch(() => {});
     loadTaxBases().catch(() => {});
     loadTaxDefinitions().catch(() => {});
+    loadTaxLiabilities().catch(() => {});
     loadBrokerFees().catch(() => {});
   });
 
@@ -128,6 +139,7 @@
       loadFiscalPeriods().catch(() => {});
       loadTaxBases().catch(() => {});
       loadTaxDefinitions().catch(() => {});
+      loadTaxLiabilities().catch(() => {});
       loadBrokerFees().catch(() => {});
     }
     _tutWasOn = on;
@@ -207,6 +219,32 @@
       await loadTaxDefinitions();
     } catch (e) {
       // keep the confirm modal open; it shows the error
+      throw e;
+    }
+  }
+
+  async function loadTaxLiabilities() {
+    taxLiabilities = await crud.taxLiabilities.getList();
+  }
+
+  function openAddTaxLiability() {
+    editingTaxLiability = null;
+    taxLiabilityModalOpen = true;
+  }
+
+  function openEditTaxLiability(liability) {
+    editingTaxLiability = liability;
+    taxLiabilityModalOpen = true;
+  }
+
+  async function confirmDeleteTaxLiability() {
+    if (!deletingTaxLiability) return;
+    try {
+      await crud.taxLiabilities.remove(deletingTaxLiability.id);
+      deletingTaxLiability = null;
+      await loadTaxLiabilities();
+      await loadTaxBases();
+    } catch (e) {
       throw e;
     }
   }
@@ -498,6 +536,41 @@
   </div>
   </div>
 
+  <div class="setting-group">
+    <div class="setting-label">
+      <h2>{t('taxLiabilities.title')}</h2>
+      <p>{t('taxLiabilities.description')}</p>
+    </div>
+    <div class="setting-control">
+      <div class="profile-actions">
+        <Button variant="primary" size="sm" onclick={openAddTaxLiability}>{t('taxLiabilities.add')}</Button>
+      </div>
+      {#if taxLiabilities.length > 0}
+        <div class="profile-manage-list">
+          {#each taxLiabilities as liab (liab.id)}
+            <div class="profile-manage-row">
+              <div class="profile-manage-info">
+                <span class="profile-manage-name">{liab.tax_definition_name || liab.tax_definition_slug}</span>
+                <span class="period-range">
+                  {t(`fiscalRules.rule.${liab.ruleset_key}`)}
+                  · {liab.country_code ? countryLabel(liab.country_code, locale()) : t('tax.notSet')}
+                  · {liab.rate != null ? t('taxLiabilities.rateValue', { rate: formatPercent(liab.rate * 100) }) : t('taxLiabilities.rateUnset')}
+                  {liab.year_start ? ` · ${liab.year_start}+` : ` · ${t('taxBases.allYears')}`}
+                </span>
+              </div>
+              <div class="profile-manage-controls">
+                <Button variant="secondary" size="sm" onclick={() => openEditTaxLiability(liab)}>{t('common.edit')}</Button>
+                <Button variant="danger" size="sm" onclick={() => deletingTaxLiability = liab}>{t('common.delete')}</Button>
+              </div>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <p class="no-periods">{t('taxLiabilities.empty')}</p>
+      {/if}
+    </div>
+  </div>
+
   <div class="settings-row row-2">
   <div class="setting-group">
     <div class="setting-label">
@@ -514,13 +587,7 @@
             <div class="profile-manage-row">
               <div class="profile-manage-info">
                 <span class="profile-manage-name">{td.name}</span>
-                <span class="period-range">
-                  {td.rate != null ? formatPercent(td.rate * 100) : t('taxDefinitions.rateUnset')}
-                  {td.ruleset_key
-                    ? ` · ${t(`fiscalRules.rule.${td.ruleset_key}`)}`
-                    : ` · ${t('taxDefinitions.rulesetGeneric')}`}
-                  {td.year_start ? ` · ${td.year_start}+` : ` · ${t('taxDefinitions.allYears')}`}
-                </span>
+                <span class="period-range">{td.slug}</span>
               </div>
               <div class="profile-manage-controls">
                 <Button variant="secondary" size="sm" onclick={() => openEditTaxDefinition(td)}>{t('common.edit')}</Button>
@@ -599,8 +666,23 @@
 <TaxBaseModal
   open={taxBaseModalOpen}
   base={editingTaxBase}
+  liabilities={taxLiabilities}
   onclose={() => { taxBaseModalOpen = false; editingTaxBase = null; }}
   onsuccess={loadTaxBases}
+/>
+<TaxLiabilityModal
+  open={taxLiabilityModalOpen}
+  liability={editingTaxLiability}
+  onclose={() => { taxLiabilityModalOpen = false; editingTaxLiability = null; }}
+  onsuccess={() => { loadTaxLiabilities(); loadTaxBases(); }}
+/>
+<ConfirmDeleteModal
+  open={deletingTaxLiability !== null}
+  onclose={() => deletingTaxLiability = null}
+  onconfirm={confirmDeleteTaxLiability}
+  title={t('taxLiabilities.deleteTitle')}
+  entityName={deletingTaxLiability ? (definitionNames[String(deletingTaxLiability.tax_definition_id)] || deletingTaxLiability.tax_definition_name || '') : ''}
+  message={t('taxLiabilities.deleteMsg')}
 />
 <ConfirmDeleteModal
   open={deletingTaxBase !== null}

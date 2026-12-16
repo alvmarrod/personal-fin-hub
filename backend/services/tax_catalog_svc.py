@@ -24,6 +24,8 @@ from models import (
     TaxBaseResponse,
     TaxDefinitionCreate,
     TaxDefinitionResponse,
+    TaxLiabilityCreate,
+    TaxLiabilityResponse,
 )
 
 
@@ -55,9 +57,18 @@ class TaxDefinitionSlugTaken(TaxCatalogError):
     pass
 
 
+class TaxLiabilityNotFound(TaxCatalogError):
+    pass
+
+
+class TaxLiabilityIdentityTaken(TaxCatalogError):
+    pass
+
+
 def _base_response(row: dict, categories: list[str], rates: list[dict]) -> TaxBaseResponse:
     return TaxBaseResponse(
         id=row["id"],
+        liability_id=row.get("liability_id"),
         ruleset_key=row["ruleset_key"],
         name=row["name"],
         computation=row["computation"],
@@ -74,16 +85,30 @@ def _base_with_children(conn, row: dict) -> TaxBaseResponse:
     )
 
 
+def _base_catalog_fields(conn, body: TaxBaseCreate) -> tuple[str, str, int | None]:
+    """Legacy display fields for a base: derived from its liability when linked."""
+    if body.liability_id is None:
+        return body.ruleset_key or "", body.name or "", body.year_start
+    liability = queries.get_tax_liability(conn, body.liability_id)
+    if liability is None:
+        raise TaxLiabilityNotFound(f"Tax liability {body.liability_id} not found")
+    return liability["ruleset_key"], liability["tax_definition_name"], liability["year_start"]
+
+
 def create_tax_base(body: TaxBaseCreate) -> TaxBaseResponse:
     conn = get_db()
     try:
+        ruleset_key, name, year_start = _base_catalog_fields(conn, body)
+        if body.liability_id is not None and queries.get_bases_by_liability(conn, body.liability_id):
+            raise TaxCatalogError(f"Tax liability {body.liability_id} already has a tax base")
         base_id = queries.create_tax_base(
             conn,
-            ruleset_key=body.ruleset_key,
-            name=body.name,
+            ruleset_key=ruleset_key,
+            name=name,
             computation=body.computation,
             flat_rate=body.flat_rate,
-            year_start=body.year_start,
+            year_start=year_start,
+            liability_id=body.liability_id,
         )
         queries.replace_tax_base_categories(conn, base_id, list(body.categories))
         queries.replace_tax_base_rates(conn, base_id, [r.model_dump() for r in body.rates])
@@ -114,14 +139,20 @@ def update_tax_base(base_id: int, body: TaxBaseCreate) -> TaxBaseResponse:
     if queries.get_tax_base(conn, base_id) is None:
         raise TaxBaseNotFound(f"Tax base {base_id} not found")
     try:
+        ruleset_key, name, year_start = _base_catalog_fields(conn, body)
+        if body.liability_id is not None:
+            linked_bases = queries.get_bases_by_liability(conn, body.liability_id)
+            if any(b["id"] != base_id for b in linked_bases):
+                raise TaxCatalogError(f"Tax liability {body.liability_id} already has a tax base")
         queries.update_tax_base(
             conn,
             base_id,
-            ruleset_key=body.ruleset_key,
-            name=body.name,
+            ruleset_key=ruleset_key,
+            name=name,
             computation=body.computation,
             flat_rate=body.flat_rate,
-            year_start=body.year_start,
+            year_start=year_start,
+            liability_id=body.liability_id,
         )
         queries.replace_tax_base_categories(conn, base_id, list(body.categories))
         queries.replace_tax_base_rates(conn, base_id, [r.model_dump() for r in body.rates])
@@ -209,7 +240,112 @@ def delete_tax_definition(definition_id: int) -> None:
         raise TaxDefinitionNotFound(f"Tax definition {definition_id} not found")
     if queries.count_transaction_taxes_for_definition(conn, definition_id) > 0:
         raise TaxDefinitionInUse(f"Tax definition {definition_id} is referenced by confirmed transaction taxes")
+    if queries.count_tax_liabilities_for_definition(conn, definition_id) > 0:
+        raise TaxDefinitionInUse(f"Tax definition {definition_id} is referenced by tax liabilities")
     queries.delete_tax_definition(conn, definition_id)
+    conn.commit()
+
+
+def _liability_response(conn, row: dict) -> TaxLiabilityResponse:
+    if "tax_definition_slug" not in row:
+        row = queries.get_tax_liability(conn, row["id"]) or row
+    return TaxLiabilityResponse(
+        id=row["id"],
+        ruleset_key=row["ruleset_key"],
+        tax_definition_id=row["tax_definition_id"],
+        tax_definition_slug=row.get("tax_definition_slug"),
+        tax_definition_name=row.get("tax_definition_name"),
+        country_code=row.get("country_code"),
+        year_start=row.get("year_start"),
+        rate=row.get("rate"),
+    )
+
+
+def _validate_liability(body: TaxLiabilityCreate) -> None:
+    if body.rate is not None and (body.rate < 0 or body.rate > 1):
+        raise TaxCatalogError("Liability rate must be between 0 and 1")
+
+
+def create_tax_liability(body: TaxLiabilityCreate) -> TaxLiabilityResponse:
+    conn = get_db()
+    _validate_liability(body)
+    if queries.get_tax_definition(conn, body.tax_definition_id) is None:
+        raise TaxCatalogError(f"Tax definition {body.tax_definition_id} not found")
+    if queries.get_tax_liability_by_identity(
+        conn, body.ruleset_key, body.tax_definition_id, body.country_code, body.year_start
+    ):
+        raise TaxLiabilityIdentityTaken("A tax liability with the same ruleset, definition, country and year exists")
+    try:
+        liability_id = queries.create_tax_liability(
+            conn,
+            ruleset_key=body.ruleset_key,
+            tax_definition_id=body.tax_definition_id,
+            country_code=body.country_code,
+            year_start=body.year_start,
+            rate=body.rate,
+        )
+    except sqlite3.IntegrityError as e:
+        raise TaxLiabilityIdentityTaken(str(e)) from e
+    conn.commit()
+    row = queries.get_tax_liability(conn, liability_id)
+    if row is None:
+        raise TaxLiabilityNotFound(f"Tax liability {liability_id} not found after create")
+    return _liability_response(conn, row)
+
+
+def get_tax_liability(liability_id: int) -> TaxLiabilityResponse:
+    conn = get_db()
+    row = queries.get_tax_liability(conn, liability_id)
+    if row is None:
+        raise TaxLiabilityNotFound(f"Tax liability {liability_id} not found")
+    return _liability_response(conn, row)
+
+
+def list_tax_liabilities() -> list[TaxLiabilityResponse]:
+    conn = get_db()
+    return [_liability_response(conn, row) for row in queries.get_all_tax_liabilities(conn)]
+
+
+def update_tax_liability(liability_id: int, body: TaxLiabilityCreate) -> TaxLiabilityResponse:
+    conn = get_db()
+    if queries.get_tax_liability(conn, liability_id) is None:
+        raise TaxLiabilityNotFound(f"Tax liability {liability_id} not found")
+    _validate_liability(body)
+    if queries.get_tax_definition(conn, body.tax_definition_id) is None:
+        raise TaxCatalogError(f"Tax definition {body.tax_definition_id} not found")
+    existing = queries.get_tax_liability_by_identity(
+        conn, body.ruleset_key, body.tax_definition_id, body.country_code, body.year_start
+    )
+    if existing is not None and existing["id"] != liability_id:
+        raise TaxLiabilityIdentityTaken("A tax liability with the same ruleset, definition, country and year exists")
+    try:
+        queries.update_tax_liability(
+            conn,
+            liability_id,
+            ruleset_key=body.ruleset_key,
+            tax_definition_id=body.tax_definition_id,
+            country_code=body.country_code,
+            year_start=body.year_start,
+            rate=body.rate,
+        )
+    except sqlite3.IntegrityError as e:
+        raise TaxLiabilityIdentityTaken(str(e)) from e
+    conn.commit()
+    row = queries.get_tax_liability(conn, liability_id)
+    if row is None:
+        raise TaxLiabilityNotFound(f"Tax liability {liability_id} not found after update")
+    return _liability_response(conn, row)
+
+
+def delete_tax_liability(liability_id: int) -> None:
+    conn = get_db()
+    if queries.get_tax_liability(conn, liability_id) is None:
+        raise TaxLiabilityNotFound(f"Tax liability {liability_id} not found")
+    for base in queries.get_bases_by_liability(conn, liability_id):
+        queries.replace_tax_base_categories(conn, base["id"], [])
+        queries.replace_tax_base_rates(conn, base["id"], [])
+        queries.delete_tax_base(conn, base["id"])
+    queries.delete_tax_liability(conn, liability_id)
     conn.commit()
 
 

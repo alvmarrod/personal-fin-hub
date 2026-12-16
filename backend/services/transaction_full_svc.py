@@ -41,6 +41,7 @@ def create(body: FullTransactionCreate) -> FullTransactionResponse:
                 TransactionTaxCreate(
                     transaction_id=tx.id,
                     tax_definition_id=t.tax_definition_id,
+                    country_code=t.country_code,
                     tax_rate=t.tax_rate,
                     tax_amount=t.tax_amount,
                     currency=t.currency,
@@ -85,6 +86,7 @@ def update_full(tx_id: int, body: FullTransactionCreate) -> FullTransactionRespo
                 TransactionTaxCreate(
                     transaction_id=tx.id,
                     tax_definition_id=t.tax_definition_id,
+                    country_code=t.country_code,
                     tax_rate=t.tax_rate,
                     tax_amount=t.tax_amount,
                     currency=t.currency,

@@ -51,7 +51,7 @@
       <input class="input" type="date" bind:value={effectiveFrom} />
     </FormField>
     <FormField label={t('debt.annualRate')} required>
-      <NumberInput bind:value={annualRate} min="0" max="100" step="0.01" />
+      <NumberInput bind:value={annualRate} min="0" max="100" step="0.01" placeholder="e.g. 2.5" />
     </FormField>
     <FormError message={error} />
     <FormActions>

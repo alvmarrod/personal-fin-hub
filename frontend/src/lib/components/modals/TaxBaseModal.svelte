@@ -10,25 +10,25 @@
   import FormError from '$lib/components/FormError.svelte';
   import ModalForm from '$lib/components/ModalForm.svelte';
 
-  let { open = false, base = null, onclose, onsuccess } = $props();
+  let { open = false, base = null, liabilities = [], onclose, onsuccess } = $props();
 
   const CATEGORIES = ['capital_gains', 'dividends', 'interest'];
 
   let submitting = $state(false);
   let error = $state('');
 
-  let name = $state('');
-  let rulesetKey = $state('spain');
+  let liabilityId = $state('');
   let computation = $state('progressive');
   let categories = $state(['capital_gains']);
   let flatRate = $state('');
   let brackets = $state([{ from: '', to: '', rate: '' }]);
-  let yearStart = $state('');
 
-  const rulesetOptions = ['spain', 'japan', 'default', 'latest', 'none'].map((key) => ({
-    value: key,
-    label: t(`fiscalRules.rule.${key}`),
-  }));
+  let liabilityOptions = $derived(
+    liabilities.map((l) => ({
+      value: String(l.id),
+      label: `${t(`fiscalRules.rule.${l.ruleset_key}`)} — ${l.tax_definition_name || l.tax_definition_slug}`,
+    })),
+  );
 
   const computationOptions = [
     { value: 'progressive', label: t('taxBases.computation.progressive') },
@@ -66,8 +66,7 @@
 
   $effect(() => {
     if (open) {
-      name = base ? base.name : '';
-      rulesetKey = base ? base.ruleset_key : 'spain';
+      liabilityId = base && base.liability_id != null ? String(base.liability_id) : '';
       computation = base ? base.computation : 'progressive';
       categories = base ? [...base.categories] : ['capital_gains'];
       flatRate = base && base.flat_rate != null ? String(base.flat_rate) : '';
@@ -78,14 +77,13 @@
             rate: String(r.rate),
           }))
         : [{ from: '', to: '', rate: '' }];
-      yearStart = base && base.year_start != null ? String(base.year_start) : '';
       error = '';
     }
   });
 
   async function handleSubmit() {
-    if (!name.trim()) {
-      error = t('taxBases.validation.name');
+    if (!liabilityId) {
+      error = t('taxBases.validation.liability');
       return;
     }
     if (categories.length === 0) {
@@ -112,11 +110,9 @@
     error = '';
     try {
       const payload = {
-        ruleset_key: rulesetKey,
-        name: name.trim(),
+        liability_id: parseInt(liabilityId, 10),
         computation,
         flat_rate: computation === 'flat' ? parseFloat(flatRate) : null,
-        year_start: yearStart ? parseInt(yearStart, 10) : null,
         categories: [...categories],
         rates: computation === 'flat'
           ? []
@@ -145,12 +141,9 @@
 
 <Modal {open} {onclose} title={base ? t('taxBases.editTitle') : t('taxBases.addTitle')} size="md">
   <ModalForm>
-    <FormField label={t('taxBases.nameLabel')} required>
-      <TextInput bind:value={name} aria-label={t('taxBases.nameLabel')} />
-    </FormField>
     <div class="form-row">
-      <FormField label={t('taxBases.rulesetLabel')} required>
-        <Select bind:value={rulesetKey} options={rulesetOptions} aria-label={t('taxBases.rulesetLabel')} />
+      <FormField label={t('taxBases.liabilityLabel')} required>
+        <Select bind:value={liabilityId} options={liabilityOptions} placeholder={t('taxBases.liabilityPlaceholder')} aria-label={t('taxBases.liabilityLabel')} />
       </FormField>
       <FormField label={t('taxBases.computationLabel')} required>
         <Select bind:value={computation} options={computationOptions} aria-label={t('taxBases.computationLabel')} />
@@ -173,7 +166,7 @@
     </FormField>
     {#if computation === 'flat'}
       <FormField label={t('taxBases.flatRate')} required>
-        <TextInput bind:value={flatRate} type="number" step="0.0001" min="0" max="1" aria-label={t('taxBases.flatRate')} />
+        <TextInput bind:value={flatRate} type="number" step="0.0001" min="0" max="1" placeholder="e.g. 0.19" aria-label={t('taxBases.flatRate')} />
       </FormField>
     {:else}
       <FormField label={t('taxBases.brackets')} required>
@@ -214,9 +207,6 @@
         <Button variant="outline" size="sm" onclick={addBracket}>{t('taxBases.bracketAdd')}</Button>
       </FormField>
     {/if}
-    <FormField label={t('taxBases.yearStart')} tooltip={t('taxBases.yearStartHint')}>
-      <TextInput bind:value={yearStart} type="number" min="2000" placeholder={t('taxBases.allYears')} aria-label={t('taxBases.yearStart')} />
-    </FormField>
     {#if error}
       <FormError message={error} />
     {/if}

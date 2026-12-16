@@ -165,6 +165,7 @@ export const crud = {
   fiscalExemptions: createCrud('fiscal-exemptions'),
   fiscalPeriods: createCrud('fiscal-periods'),
   taxBases: createCrud('tax-bases'),
+  taxLiabilities: createCrud('tax-liabilities'),
   balanceSnapshots: createCrud('balance-snapshots'),
   taxDefinitions: createCrud('tax-definitions'),
   brokerFeeDefinitions: createCrud('broker-fee-definitions'),

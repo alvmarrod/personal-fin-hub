@@ -740,9 +740,15 @@ Extensible enum of taxable income types. v1 implements `capital_gains` and `divi
 | `interest` | Reserved: interest income. |
 | `other` | Reserved: catch-all. |
 
-### 17.7 Tax bases and definitions
+### 17.7 Tax liabilities, definitions and bases
 
-Annual/combined tax computation (Spain's progressive "base del ahorro", Japan's flat rate) and per-operation taxes (Tasa Tobin, foreign withholding) are both modeled as versioned data — `tax_bases`/`tax_base_categories`/`tax_base_rates` for the former, `tax_definitions` for the latter — replacing the hardcoded `TaxModel` classes and the `tax_rates` table. Neither has per-profile overrides — a user corrects one operation's amount via a confirmed `transaction_taxes` row (§17.11), never the definition's own rate. See `doc/plans/tax_definitions_engine.md`.
+A ruleset is a residence regime composed of a P&L conversion rule and fiscal-year start (code) plus zero or more **tax liabilities** (data). Annual/combined tax computation (Spain's progressive "base del ahorro", Japan's flat rate) and per-operation taxes (Tasa Tobin) are liabilities:
+
+- `tax_definitions`: tax identity (`slug`, `name`), shared by computed and confirmed rows.
+- `tax_liabilities`: `ruleset_key`, `tax_definition_id`, `country_code`, `year_start`, optional `rate`; unique per `(ruleset, definition, country, year_start)`.
+- `tax_bases`/`tax_base_categories`/`tax_base_rates`: annual computation attached to a liability via `tax_bases.liability_id`.
+
+A liability is annual (has a base), per-operation (`rate`, computed as `rate × item native amount`) or manual (neither; confirmed-only). A ruleset with no liabilities computes nothing; confirmed taxes still work. Foreign-country taxes on assets are not inferred: they stay confirmed-only definitions with no liability. Neither catalog has per-profile overrides — a user corrects one operation's amount via a confirmed `transaction_taxes` row (§17.11). See `doc/plans/tax_liabilities.md`.
 
 v1 rulesets:
 
@@ -753,19 +759,26 @@ v1 rulesets:
 
 ### 17.8 Tax bases (data)
 
-`tax_bases`: `ruleset_key`, `name`, `computation` (`progressive`/`flat`), `flat_rate` (only if flat), `year_start`. `tax_base_categories`: `tax_base_id`, `category` — fixed per ruleset, not year-versioned. `tax_base_rates`: `tax_base_id`, `from_amount`, `to_amount`, `rate` — only present when `computation = 'progressive'`.
+`tax_bases`: `liability_id`, `computation` (`progressive`/`flat`), `flat_rate` (only if flat). `tax_base_categories`: `tax_base_id`, `category` — fixed per base, not year-versioned. `tax_base_rates`: `tax_base_id`, `from_amount`, `to_amount`, `rate` — only present when `computation = 'progressive'`.
 
-Seeded values (migration TBD, not yet applied — Phase 1 is docs only):
+Seeded liabilities (migration `041_tax_liabilities`):
 
-Seed rows are entered directly at seeding/migration time (not specified in this document — no bracket counts or rates are fixed here). Shape only: `spain`/`default` = `progressive` with `tax_base_categories` = `capital_gains`, `dividends`, `interest` and one or more `tax_base_rates` rows; `japan` = `flat` with a single `flat_rate`; `latest`/`none` = no base seeded.
+| Liability | Ruleset | Definition | Country | Computation |
+|---|---|---|---|---|
+| IRPF sobre el ahorro | `spain` | `spain_savings` | ES | progressive |
+| Impuesto de capitales | `japan` | `japan_capital` | JP | flat |
+| IRPF sobre el ahorro | `default` | `default_savings` | NULL | progressive |
+| Tasa Tobin | `spain` | `spain_itf` | ES | per-operation rate 0.002 |
+
+`foreign_withholding` and `local_tax` are confirmed-only definitions with no liability.
 
 ### 17.9 Computed tax
 
 Per fiscal year, the engine:
 
 1. Collects `bases[category]` = post-exemption taxable base (from §17.2–§17.4).
-2. Resolves the `tax_bases` row for the ruleset + year, and its `tax_base_categories` + `tax_base_rates` (if `computation = 'progressive'`).
-3. Computes `tax_owed` per the base's own `computation` (below).
+2. Resolves the ruleset's liabilities for the year (latest version per definition + country). Annual liabilities resolve their `tax_bases`, categories and rates; per-operation liabilities use their `rate`.
+3. Computes `tax_owed` per annual base computation (below) and per-operation computed tax per item. `total_tax_owed` sums **all** computed liabilities (annual + per-operation).
 
 #### `computation = 'progressive'`
 
@@ -780,17 +793,12 @@ Items (sells, dividends, interest) are ordered by `timestamp` ascending within t
 
   tax_owed[category] = Σ item_tax_owed of that category's items   # bottom-up, not a proportional split
   total_tax           = Σ tax_owed[category]
-
-  withholding = min(
-      Σ confirmed transaction_taxes amounts on any generic (ruleset_key = NULL)
-        tax_definitions row, for transactions whose fiscal_rule resolves to this
-        tax_bases row's ruleset + year, converted to display_currency,
-      total_tax
-  )
-  total_tax_owed = max(0, total_tax − withholding)
+  total_tax_owed      = total_tax
 ```
 
-`withholding`/`total_tax_owed` exist only at the year level — `item_tax_owed` is never reduced by `withholding`. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
+Confirmed taxes are informational and never reduce the computed annual tax. There is no automatic double-taxation relief between countries: a tax paid in one country does not offset the tax owed in another. Manual claims and treaty limits are outside the app. If there are no items, all `tax_owed` are 0. This is computed at read time like the rest of `tax_owed` — nothing is stored or overwritten; a later-inserted past-dated transaction shifts every subsequent item's bracket position on the next read.
+
+Each fiscal year returns `computed_by_country` and `confirmed_by_country`: lists of `{ country_code, total }` in display currency. Computed totals sum every computed liability (annual and per-operation) by the liability's `country_code`; confirmed totals sum applied `transaction_taxes.country_code` rows. `country_code = null` groups rows with no country.
 
 `apply_progressive(range, tax_base_rates)` walks brackets in ascending `from_amount` order: for each bracket, the portion of the range within `[from_amount, to_amount)` is taxed at that bracket's `rate`.
 
@@ -803,24 +811,26 @@ total_tax_owed     = Σ tax_owed[category]
 
 ### 17.10 Confirmed tax
 
-Actual tax paid is stored per transaction in `transaction_taxes`, each row linked to a `tax_definitions` row via `tax_definition_id` (replaces the `tax_type` free-text vocabulary — there is no longer a fixed category-mapping table, each `tax_definitions` row carries its own `name`/`ruleset_key`).
+Actual tax paid is stored per transaction in `transaction_taxes`, each row linked to a `tax_definitions` row via `tax_definition_id` (replaces the `tax_type` free-text vocabulary — there is no longer a fixed category-mapping table, each `tax_definitions` row carries its own `name`/`ruleset_key`). `country_code` records the country that levied that applied tax; it is nullable because legacy rows did not record it.
 
-`tax_amount` = the user-entered amount, resolved per item per definition (§17.11) — not aggregated per category across the fiscal year the way the old `tax_type` vocabulary was.
+`tax_amount` = the user-entered amount, resolved per item per definition + country (§17.11) — not aggregated per category across the fiscal year the way the old `tax_type` vocabulary was. Computed and confirmed rows share the tax definition identity; matching to a liability is derived by ruleset + definition + country and is not stored on the confirmed row.
 
-Overriding the final combined `tax_owed` figure does not apply — see decision 9 in `doc/plans/tax_definitions_engine.md` for the rationale. A confirmed row linked to a generic (`ruleset_key = NULL`) `tax_definitions` row also feeds the §17.9 withholding in `computation = 'progressive'` rulesets.
+Overriding the final combined `tax_owed` figure does not apply — see decision 9 in `doc/plans/tax_definitions_engine.md` for the rationale. A confirmed row never changes `total_tax_owed`; it is reported separately as confirmed tax.
 
 ### 17.11 Tax resolution
 
-Per `tax_definitions`-linked row on an item — not per item as a whole:
+Per definition + country linked to an item — not per item as a whole:
 
 ```text
-computed  = rate × gross, if tax_definitions.rate is set, else 0
-confirmed = the transaction_taxes amount for this tax_definition_id, if a row exists, else null
+computed  = liability.rate × native_amount, for a resolved per-operation liability, else 0
+confirmed = sum of transaction_taxes amounts for this tax_definition_id + country_code, else null
 ```
 
-A confirmed row only ever overrides its own definition's amount. An item subject to two definitions (e.g. foreign withholding + a local levy) resolves each independently — confirming one never affects the other. This mirrors the app's existing auto-derive pattern (`net_amount` derived from `gross_amount × fx_rate`; `total_value` derived from `quantity × unit_price`). One field per definition, either entered or derived.
+Computed lines carry `liability_id`, `tax_definition_id` and `country_code`. A manual definition (`foreign_withholding`, `local_tax`) has no liability and appears only when confirmed.
 
-A confirmed row can serve two roles at once: it resolves its own line per the formula above, and — only when it is a generic (`ruleset_key = NULL`) withholding-type row on a `computation = 'progressive'` ruleset — it also feeds the §17.9 withholding total.
+A confirmed row only ever overrides its own definition's amount. An item subject to two definitions (e.g. foreign withholding + a local levy) resolves each independently — confirming one never affects the other. This mirrors the app's existing auto-derive pattern (`net_amount` derived from `gross_amount × fx_rate`; `total_value` derived from `quantity × unit_price`). One field per definition and country, either entered or derived.
+
+The same definition may be applied twice on one transaction with different countries (ES and JP foreign withholding). Each definition + country pair is its own line; rows with the same pair are summed. Confirmed taxes are reported only — they never feed the computed `tax_owed`.
 
 ### 17.12 Per-item detail
 
@@ -848,12 +858,14 @@ The response includes an `items[]` list per fiscal year:
 | Field | Type | Description |
 |---|---|---|
 | `tax_definition_id` | int | FK to `tax_definitions`. |
+| `liability_id` | int or null | Liability that produced/matched this line, null for a manual confirmed-only definition. |
 | `slug` | string | `tax_definitions.slug`. |
 | `name` | string | `tax_definitions.name`. |
+| `country_code` | string or null | Country of the resolved liability or the applied `transaction_taxes.country_code`. |
 | `computed` | float | `rate × native_amount` if the definition's `rate` is set and it applies to this item's ruleset (generic or matching `ruleset_key`); always `0` for a naive (`rate` NULL/0) definition. |
 | `confirmed` | float or null | Matching `transaction_taxes` amount for this definition on this transaction, null if none entered. |
 
-A definition is included in `taxes` when either it auto-applies (per `computed` above) or it is naive but has a confirmed row for this item — a naive definition with neither is omitted. `computed` and `confirmed` resolve independently per §17.11: an item can have one entry fully computed, another fully confirmed, and a third with both values present.
+A definition + country is included in `taxes` when it has a computed per-operation liability or a confirmed row on this item. Manual definitions appear only when confirmed. `computed` and `confirmed` resolve independently per §17.11: an item can have one entry fully computed, another fully confirmed, and a third with both values present. Annual base tax is attributed to the item via `tax_owed` (sum of annual liabilities), not per-definition lines.
 
 Items are sorted by date within each fiscal year.
 
