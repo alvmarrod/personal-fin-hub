@@ -381,7 +381,8 @@ CREATE TABLE tax_bases (
     name TEXT NOT NULL,
     computation TEXT NOT NULL CHECK (computation IN ('progressive', 'flat')),
     flat_rate REAL,
-    year_start INTEGER
+    year_start INTEGER,
+    liability_id INTEGER REFERENCES tax_liabilities(id)
 );
 
 CREATE TABLE tax_base_categories (
@@ -405,6 +406,18 @@ CREATE TABLE tax_definitions (
     rate REAL,
     year_start INTEGER
 );
+
+CREATE TABLE tax_liabilities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ruleset_key TEXT NOT NULL,
+    tax_definition_id INTEGER NOT NULL REFERENCES tax_definitions(id),
+    country_code TEXT,
+    year_start INTEGER,
+    rate REAL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tax_liabilities_identity
+    ON tax_liabilities (ruleset_key, tax_definition_id, COALESCE(country_code, ''), COALESCE(year_start, 0));
+CREATE INDEX IF NOT EXISTS idx_tax_bases_liability ON tax_bases(liability_id);
 
 CREATE TABLE broker_fee_definitions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

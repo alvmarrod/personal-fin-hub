@@ -31,6 +31,7 @@ from routes import (
     strategy,
     tax_bases,
     tax_definitions,
+    tax_liabilities,
     transaction_fees,
     transaction_taxes,
     transactions,
@@ -155,6 +156,7 @@ app.include_router(debt.router, prefix="/api/v1", dependencies=[Depends(require_
 app.include_router(transactions.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(tax_bases.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(tax_definitions.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
+app.include_router(tax_liabilities.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(transaction_fees.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(transaction_taxes.router, prefix="/api/v1", dependencies=[Depends(require_profile)])
 app.include_router(analytics.router, prefix="/api/v1", dependencies=[Depends(require_profile)])

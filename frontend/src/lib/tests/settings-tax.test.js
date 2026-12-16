@@ -9,9 +9,11 @@ const { apiMock } = vi.hoisted(() => {
   let profiles = [{ id: 1, name: 'Default', has_password: false }];
   let taxBases = [];
   let taxDefinitions = [];
+  let taxLiabilities = [];
   let brokerFees = [];
   let nextBaseId = 1;
   let nextDefId = 1;
+  let nextLiabilityId = 1;
   let nextFeeId = 1;
   let failDeleteDefinitionId = null;
   let failSlug = null;
@@ -32,6 +34,7 @@ const { apiMock } = vi.hoisted(() => {
           case '/fiscal-periods': return [];
           case '/tax-bases': return taxBases.map(clone);
           case '/tax-definitions': return taxDefinitions.map(clone);
+          case '/tax-liabilities': return taxLiabilities.map(clone);
           case '/broker-fee-definitions': return brokerFees.map(clone);
           default: throw new Error('unexpected GET ' + path);
         }
@@ -48,6 +51,11 @@ const { apiMock } = vi.hoisted(() => {
           }
           const created = { id: nextDefId++, ...clone(data) };
           taxDefinitions.push(created);
+          return clone(created);
+        }
+        if (path === '/tax-liabilities') {
+          const created = { id: nextLiabilityId++, ...clone(data) };
+          taxLiabilities.push(created);
           return clone(created);
         }
         if (path === '/broker-fee-definitions') {
@@ -75,6 +83,12 @@ const { apiMock } = vi.hoisted(() => {
           taxDefinitions[idx] = { id, ...clone(data) };
           return clone(taxDefinitions[idx]);
         }
+        if (path.startsWith('/tax-liabilities/')) {
+          const id = Number(path.split('/').pop());
+          const idx = taxLiabilities.findIndex((x) => x.id === id);
+          taxLiabilities[idx] = { id, ...clone(data) };
+          return clone(taxLiabilities[idx]);
+        }
         if (path.startsWith('/broker-fee-definitions/')) {
           const id = Number(path.split('/').pop());
           const idx = brokerFees.findIndex((x) => x.id === id);
@@ -97,6 +111,11 @@ const { apiMock } = vi.hoisted(() => {
           taxDefinitions = taxDefinitions.filter((x) => x.id !== id);
           return null;
         }
+        if (path.startsWith('/tax-liabilities/')) {
+          const id = Number(path.split('/').pop());
+          taxLiabilities = taxLiabilities.filter((x) => x.id !== id);
+          return null;
+        }
         if (path.startsWith('/broker-fee-definitions/')) {
           const id = Number(path.split('/').pop());
           brokerFees = brokerFees.filter((x) => x.id !== id);
@@ -108,9 +127,11 @@ const { apiMock } = vi.hoisted(() => {
       __seed(next) {
         taxBases = clone(next.taxBases || []);
         taxDefinitions = clone(next.taxDefinitions || []);
+        taxLiabilities = clone(next.taxLiabilities || []);
         brokerFees = clone(next.brokerFees || []);
         nextBaseId = Math.max(1, ...taxBases.map((b) => b.id)) + 1;
         nextDefId = Math.max(1, ...taxDefinitions.map((d) => d.id)) + 1;
+        nextLiabilityId = Math.max(1, ...taxLiabilities.map((l) => l.id)) + 1;
         nextFeeId = Math.max(1, ...brokerFees.map((f) => f.id)) + 1;
         failDeleteDefinitionId = null;
         failSlug = null;
@@ -140,6 +161,7 @@ const seed = {
   taxBases: [
     {
       id: 1,
+      liability_id: 1,
       ruleset_key: 'spain',
       name: 'Spain savings',
       computation: 'progressive',
@@ -153,6 +175,7 @@ const seed = {
     },
     {
       id: 2,
+      liability_id: 2,
       ruleset_key: 'japan',
       name: 'Japan flat',
       computation: 'flat',
@@ -163,8 +186,15 @@ const seed = {
     },
   ],
   taxDefinitions: [
-    { id: 1, slug: 'stamp_duty', ruleset_key: 'spain', name: 'Tasa Tobin', rate: 0.002, year_start: null },
-    { id: 2, slug: 'foreign_withholding', ruleset_key: null, name: 'Foreign withholding', rate: null, year_start: null },
+    { id: 1, slug: 'spain_savings', name: 'Spain savings' },
+    { id: 2, slug: 'japan_capital', name: 'Japan flat' },
+    { id: 3, slug: 'tasa_tobin', name: 'Tasa Tobin' },
+    { id: 4, slug: 'foreign_withholding', name: 'Foreign withholding' },
+  ],
+  taxLiabilities: [
+    { id: 1, ruleset_key: 'spain', tax_definition_id: 1, tax_definition_name: 'Spain savings', tax_definition_slug: 'spain_savings', country_code: 'ES', year_start: null, rate: null },
+    { id: 2, ruleset_key: 'japan', tax_definition_id: 2, tax_definition_name: 'Japan flat', tax_definition_slug: 'japan_capital', country_code: 'JP', year_start: null, rate: null },
+    { id: 3, ruleset_key: 'spain', tax_definition_id: 3, tax_definition_name: 'Tasa Tobin', tax_definition_slug: 'tasa_tobin', country_code: 'ES', year_start: null, rate: 0.002 },
   ],
   brokerFees: [
     { id: 1, name: 'Broker commission' },
@@ -188,17 +218,20 @@ describe('Settings tax catalogs', () => {
     apiMock.__seed(seed);
     render(Page);
 
-    await waitFor(() => expect(screen.getByText(/Spain savings/)).toBeTruthy());
-    expect(screen.getByText(/Japan flat/)).toBeTruthy();
+    await waitFor(() => expect(screen.getAllByText(/Spain savings/).length).toBeGreaterThan(0));
+    expect(screen.getAllByText(/Japan flat/).length).toBeGreaterThan(0);
 
-    const baseRow = screen.getByText(/Spain savings/).closest('.profile-manage-row');
+    const baseRow = screen
+      .getAllByText(/Spain savings/)
+      .map((el) => el.closest('.profile-manage-row'))
+      .find((row) => row?.textContent.includes('Progressive'));
     expect(within(baseRow).getByText(/Progressive/)).toBeTruthy();
 
-    expect(screen.getByText('Tasa Tobin')).toBeTruthy();
+    expect(screen.getAllByText('Tasa Tobin').length).toBeGreaterThan(0);
     expect(screen.getByText('Foreign withholding')).toBeTruthy();
-
-    const defRow = screen.getByText('Tasa Tobin').closest('.profile-manage-row');
-    expect(within(defRow).getByText(/0\.20%/)).toBeTruthy();
+    expect(screen.getByText('Tax Liabilities')).toBeTruthy();
+    expect(screen.getAllByText(/0\.20%/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Japan')).toBeTruthy();
 
     expect(screen.getByText('Broker commission')).toBeTruthy();
     expect(screen.getByText('Transfer fee')).toBeTruthy();
@@ -215,18 +248,17 @@ describe('Settings tax catalogs', () => {
     expect(within(dialog).queryByText('taxBases.category.capital_gains')).toBeNull();
   });
 
-  it('shows the Year start tooltip in the tax base modal', async () => {
+  it('links a tax base to a tax liability in the base modal', async () => {
+    apiMock.__seed(seed);
     render(Page);
 
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledWith('/tax-bases'));
     await fireEvent.click(screen.getByRole('button', { name: 'Add base' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add tax base' });
 
-    expect(
-      within(dialog).getByText(
-        'First fiscal year this base applies to. Leave empty to apply to all years — the most recent matching base wins.',
-      ),
-    ).toBeTruthy();
+    expect(within(dialog).getByLabelText('Tax liability')).toBeTruthy();
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(within(dialog).getByText('Select a tax liability.')).toBeTruthy();
   });
 
   it('shows empty states when the catalogs are empty', async () => {
@@ -234,52 +266,51 @@ describe('Settings tax catalogs', () => {
 
     await waitFor(() => expect(screen.getByText('No tax bases configured. The tax page falls back to computed defaults.')).toBeTruthy());
     expect(screen.getByText('No tax definitions configured. Taxes are confirmed manually on each transaction.')).toBeTruthy();
+    expect(screen.getByText('No tax liabilities configured. Confirmed taxes still work without a liability.')).toBeTruthy();
     expect(screen.getByText('No broker fee definitions configured.')).toBeTruthy();
   });
 
   it('creates a progressive tax base with one bracket', async () => {
+    apiMock.__seed(seed);
     render(Page);
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledWith('/tax-bases'));
 
     await fireEvent.click(screen.getByRole('button', { name: 'Add base' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add tax base' });
 
-    await fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Spain savings 2026' } });
+    await fireEvent.change(within(dialog).getByLabelText('Tax liability'), { target: { value: '1' } });
     await fireEvent.input(within(dialog).getByLabelText('From'), { target: { value: '0' } });
     await fireEvent.input(within(dialog).getByLabelText('Rate (0–1)'), { target: { value: '0.19' } });
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(apiMock.post).toHaveBeenCalledWith('/tax-bases', {
-      ruleset_key: 'spain',
-      name: 'Spain savings 2026',
+      liability_id: 1,
       computation: 'progressive',
       flat_rate: null,
-      year_start: null,
       categories: ['capital_gains'],
       rates: [{ from_amount: 0, to_amount: null, rate: 0.19 }],
     }));
   });
 
   it('creates a flat tax base with no brackets', async () => {
+    apiMock.__seed(seed);
     render(Page);
     await waitFor(() => expect(apiMock.get).toHaveBeenCalledWith('/tax-bases'));
 
     await fireEvent.click(screen.getByRole('button', { name: 'Add base' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add tax base' });
 
-    await fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Japan 2026' } });
+    await fireEvent.change(within(dialog).getByLabelText('Tax liability'), { target: { value: '2' } });
     await fireEvent.change(within(dialog).getByLabelText('Computation'), { target: { value: 'flat' } });
     await fireEvent.input(within(dialog).getByLabelText('Flat rate (0–1)'), { target: { value: '0.2' } });
 
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(apiMock.post).toHaveBeenCalledWith('/tax-bases', {
-      ruleset_key: 'spain',
-      name: 'Japan 2026',
+      liability_id: 2,
       computation: 'flat',
       flat_rate: 0.2,
-      year_start: null,
       categories: ['capital_gains'],
       rates: [],
     }));
@@ -288,53 +319,63 @@ describe('Settings tax catalogs', () => {
   it('edits a tax base through the modal', async () => {
     apiMock.__seed(seed);
     render(Page);
-    await waitFor(() => expect(screen.getByText(/Spain savings/)).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText(/Spain savings/).length).toBeGreaterThan(0));
 
-    const baseRow = screen.getByText(/Spain savings/).closest('.profile-manage-row');
+    const baseRow = screen.getAllByText(/Spain savings/).find((el) => el.closest('.profile-manage-row')).closest('.profile-manage-row');
     await fireEvent.click(within(baseRow).getByRole('button', { name: 'Edit' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Edit tax base' });
-    await fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Spain savings v2' } });
+    await fireEvent.change(within(dialog).getByLabelText('Computation'), { target: { value: 'flat' } });
+    await fireEvent.input(within(dialog).getByLabelText('Flat rate (0–1)'), { target: { value: '0.2' } });
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(apiMock.put).toHaveBeenCalledWith('/tax-bases/1', expect.objectContaining({
-      name: 'Spain savings v2',
-      computation: 'progressive',
-      flat_rate: null,
+      liability_id: 1,
+      computation: 'flat',
+      flat_rate: 0.2,
     })));
-    await waitFor(() => expect(screen.getByText(/Spain savings v2/)).toBeTruthy());
   });
 
   it('deletes a tax base after confirmation', async () => {
     apiMock.__seed(seed);
     render(Page);
-    await waitFor(() => expect(screen.getByText(/Japan flat/)).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText(/Japan flat/).length).toBeGreaterThan(0));
 
-    const baseRow = screen.getByText(/Japan flat/).closest('.profile-manage-row');
+    const baseRow = screen
+      .getAllByText(/Japan flat/)
+      .map((el) => el.closest('.profile-manage-row'))
+      .find((row) => row?.textContent.includes('Flat rate'));
     await fireEvent.click(within(baseRow).getByRole('button', { name: 'Delete' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete tax base' });
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(apiMock.del).toHaveBeenCalledWith('/tax-bases/2'));
-    await waitFor(() => expect(screen.queryByText(/Japan flat/)).toBeNull());
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByText(/Japan flat/)
+          .map((el) => el.closest('.profile-manage-row'))
+          .some((row) => row?.textContent.includes('Flat rate')),
+      ).toBe(false),
+    );
   });
 
   it('keeps the delete dialog open and shows the message when a definition is in use', async () => {
     apiMock.__seed(seed);
-    apiMock.__failDeleteDefinition(1);
+    apiMock.__failDeleteDefinition(3);
     render(Page);
-    await waitFor(() => expect(screen.getByText('Tasa Tobin')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('tasa_tobin')).toBeTruthy());
 
-    const defRow = screen.getByText('Tasa Tobin').closest('.profile-manage-row');
+    const defRow = screen.getByText('tasa_tobin').closest('.profile-manage-row');
     await fireEvent.click(within(defRow).getByRole('button', { name: 'Delete' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete tax definition' });
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 
-    await waitFor(() => expect(within(dialog).getByText('Tax definition 1 is referenced by confirmed transaction taxes')).toBeTruthy());
+    await waitFor(() => expect(within(dialog).getByText('Tax definition 3 is referenced by confirmed transaction taxes')).toBeTruthy());
     expect(screen.getByRole('dialog', { name: 'Delete tax definition' })).toBeTruthy();
-    expect(screen.getByText('Tasa Tobin')).toBeTruthy();
+    expect(screen.getAllByText('Tasa Tobin').length).toBeGreaterThan(0);
   });
 
   it('shows the slug-conflict message inline when creating a definition', async () => {

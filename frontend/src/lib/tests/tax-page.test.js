@@ -52,6 +52,7 @@ const taxData = {
         { country_code: 'ES', total: 12.5 },
         { country_code: 'JP', total: 18.4 },
       ],
+      computed_by_country: [{ country_code: 'ES', total: 296.95 }],
       items: [
         {
           transaction_id: 901,
@@ -134,6 +135,7 @@ describe('tax page', () => {
       expect(screen.getByText('Foreign withholding')).toBeTruthy();
     });
     expect(container.querySelectorAll('.taxes-row').length).toBe(1);
+    expect(screen.getAllByText('Create liability').length).toBeGreaterThan(0);
   });
 
   it('renders null item tax_owed as "-" and confirmed-only definitions with computed 0', async () => {

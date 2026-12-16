@@ -285,7 +285,8 @@ class TestComputeFiscalYear(unittest.TestCase):
         self.assertAlmostEqual(result.total_tax_owed, 15.2, places=4)
 
     def test_ruleset_scoped_definition_is_not_a_withholding(self):
-        # A ruleset-scoped definition is a per-item tax, not a withholding.
+        # A ruleset-scoped definition is a per-item tax, not a withholding;
+        # its computed amount is part of the year's computed total.
         def_id = self.conn.execute(
             "INSERT INTO tax_definitions (slug, name, ruleset_key, rate) VALUES ('spain_levy', 'Spain Levy', 'spain', 0.005)"
         ).lastrowid
@@ -305,7 +306,7 @@ class TestComputeFiscalYear(unittest.TestCase):
             _convert_factory(),
             "EUR",
         )
-        self.assertAlmostEqual(result.total_tax_owed, 15.2, places=4)
+        self.assertAlmostEqual(result.total_tax_owed, 15.6, places=4)
 
     def test_same_definition_per_country_resolves_independently(self):
         gen_id = self.conn.execute(

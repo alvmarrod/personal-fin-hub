@@ -171,6 +171,8 @@ Operations that are designed but not yet implemented. These use cases define the
 
 ## UC-49: Manage Tax Bases & Definitions
 
+> **Updated by UC-52**: definitions are tax identities; ruleset/rate/country computations live on `tax_liabilities`, and bases link to a liability.
+
 **Trigger**: User configures a ruleset's annual tax computation (brackets or flat rate) and its per-operation tax/levy definitions (e.g., updating Spain's progressive savings-income bands for a new tax year, or adding Spain's Tasa Tobin)
 
 **Modeling decision**:
@@ -237,3 +239,27 @@ Each item's own `tax_owed` is computed by where it falls chronologically as the 
 **UI pages**: Settings (`/settings`) — default ruleset display/edit; Tax page (`/tax`) — header shows resolved default
 
 **See**: `doc/plans/tax_page.md`, `calculations/finance.md` §17.13
+
+---
+
+## UC-52: Manage Tax Liabilities
+
+**Trigger**: User reviews which tax obligations a ruleset computes, adds a foreign obligation explicitly, or creates a liability from a confirmed tax
+
+**Modeling decision**:
+
+- A ruleset is composed of a P&L conversion rule and fiscal-year start (code) plus zero or more **tax liabilities** (data). A ruleset with no liabilities computes nothing; confirmed taxes still work.
+- A `tax_definition` is a tax identity (`slug`, `name`) shared by liability computation and confirmed `transaction_taxes` rows.
+- A `tax_liability` binds `ruleset_key + tax_definition_id + country_code + year_start` and is annual (has `tax_bases`), per-operation (`rate`), or manual (neither).
+- Computed totals include every computed liability (annual bases + per-operation rates). Computed lines carry `liability_id`, `tax_definition_id` and `country_code`; confirmed matching uses definition + country.
+- Foreign-country taxes are confirmed-only definitions with no seeded liability; the app never infers them. Only residence-country/generic liabilities are seeded (`spain_savings`, `japan_capital`, `default_savings`, `spain_itf`).
+- No automatic netting or treaty relief; confirmed taxes are informational.
+- A confirmed tax line without a linked liability offers **Create liability** (prefilled ruleset, definition, country, fiscal year; reuses an identical liability).
+
+**Entities affected**: `tax_liabilities`, `tax_definitions`, `tax_bases`, `tax_base_categories`, `tax_base_rates` (write); `transaction_taxes` (read)
+
+**API**: `GET/POST/PUT/DELETE /tax-liabilities`; `GET /tax-bases`, `GET /tax-definitions`
+
+**UI pages**: Settings (`/settings`) Tax Liabilities/Definitions/Bases; Tax page (`/tax`) country split and Create liability
+
+**See**: `doc/plans/tax_liabilities.md`, `calculations/finance.md` §17.7–§17.12

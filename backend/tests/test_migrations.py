@@ -22,9 +22,9 @@ class TestMigrationRunner(unittest.TestCase):
 
         _run_migrations(self.conn)
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 40)
+        self.assertEqual(len(applied), 41)
         self.assertEqual(applied[0], "001_purchase_date")
-        self.assertEqual(applied[-1], "040_abs_transaction_tax_amount")
+        self.assertEqual(applied[-1], "041_tax_liabilities")
 
     def test_bootstrap_is_idempotent(self):
         from db.connection import _run_migrations
@@ -32,14 +32,14 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
         _run_migrations(self.conn)
         count = self.conn.execute("SELECT COUNT(*) FROM schema_migrations").fetchone()[0]
-        self.assertEqual(count, 40)
+        self.assertEqual(count, 41)
 
     def test_run_migrations_reports_applied_versions(self):
         from db.connection import _run_migrations
 
         applied = _run_migrations(self.conn)
-        self.assertEqual(len(applied), 40)
-        self.assertEqual(applied[-1], "040_abs_transaction_tax_amount")
+        self.assertEqual(len(applied), 41)
+        self.assertEqual(applied[-1], "041_tax_liabilities")
 
         applied_again = _run_migrations(self.conn)
         self.assertEqual(applied_again, [])
@@ -64,8 +64,8 @@ class TestMigrationRunner(unittest.TestCase):
         _run_migrations(self.conn)
 
         applied = [r[0] for r in self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-        self.assertEqual(len(applied), 40)
-        self.assertEqual(applied[-1], "040_abs_transaction_tax_amount")
+        self.assertEqual(len(applied), 41)
+        self.assertEqual(applied[-1], "041_tax_liabilities")
 
     def test_020_converts_mixed_rows_during_bootstrap(self):
         from db.connection import _run_migrations
@@ -2182,4 +2182,77 @@ class TestAbsTransactionTaxAmount(unittest.TestCase):
             [r["tax_amount"] for r in conn.execute("SELECT tax_amount FROM transaction_taxes ORDER BY id")],
             [405.16, 263.71, None],
         )
+        conn.close()
+
+
+class TestTaxLiabilitiesMigration(unittest.TestCase):
+    """Migration 041: tax bases and per-operation definitions become liabilities."""
+
+    MODULE = "db.migrations.041_tax_liabilities"
+
+    def _build(self):
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(SCHEMA_PATH.read_text())
+        conn.execute(
+            "INSERT INTO tax_definitions (slug, ruleset_key, name, rate) VALUES ('spain_itf', 'spain', 'Tasa Tobin', 0.002)"
+        )
+        conn.execute("INSERT INTO tax_definitions (slug, name) VALUES ('foreign_withholding', 'Foreign Withholding')")
+        conn.execute("INSERT INTO tax_definitions (slug, name, rate) VALUES ('generic_rate', 'Generic Rate', 0.01)")
+        conn.execute(
+            "INSERT INTO tax_bases (ruleset_key, name, computation, flat_rate) VALUES ('spain', 'IRPF sobre el ahorro', 'progressive', NULL)"
+        )
+        conn.execute(
+            "INSERT INTO tax_bases (ruleset_key, name, computation, flat_rate) VALUES ('japan', 'Impuesto de capitales', 'flat', 0.20315)"
+        )
+        conn.commit()
+        return conn
+
+    def test_backfills_liabilities_and_links_bases(self):
+        conn = self._build()
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        self.assertFalse(mod.verify(conn))
+        mod.up(conn)
+        self.assertTrue(mod.verify(conn))
+
+        spain_base = conn.execute("SELECT * FROM tax_bases WHERE ruleset_key = 'spain'").fetchone()
+        liability = conn.execute("SELECT * FROM tax_liabilities WHERE id = ?", (spain_base["liability_id"],)).fetchone()
+        self.assertEqual(liability["ruleset_key"], "spain")
+        self.assertEqual(liability["country_code"], "ES")
+        definition = conn.execute(
+            "SELECT * FROM tax_definitions WHERE id = ?", (liability["tax_definition_id"],)
+        ).fetchone()
+        self.assertEqual(definition["slug"], "spain_savings")
+        self.assertEqual(definition["name"], "IRPF sobre el ahorro")
+
+        tobin = conn.execute(
+            "SELECT l.* FROM tax_liabilities l JOIN tax_definitions d ON d.id = l.tax_definition_id WHERE d.slug = 'spain_itf'"
+        ).fetchone()
+        self.assertIsNotNone(tobin)
+        self.assertEqual((tobin["ruleset_key"], tobin["country_code"]), ("spain", "ES"))
+        self.assertAlmostEqual(tobin["rate"], 0.002, places=4)
+
+        manual = conn.execute(
+            "SELECT l.id FROM tax_liabilities l JOIN tax_definitions d ON d.id = l.tax_definition_id WHERE d.slug = 'foreign_withholding'"
+        ).fetchall()
+        self.assertEqual(manual, [])
+
+        generic_rows = conn.execute(
+            "SELECT l.ruleset_key FROM tax_liabilities l JOIN tax_definitions d ON d.id = l.tax_definition_id WHERE d.slug = 'generic_rate' ORDER BY l.ruleset_key"
+        ).fetchall()
+        self.assertEqual([r["ruleset_key"] for r in generic_rows], ["default", "japan", "latest", "none", "spain"])
+        conn.close()
+
+    def test_up_is_idempotent(self):
+        conn = self._build()
+        from importlib import import_module
+
+        mod = import_module(self.MODULE)
+        mod.up(conn)
+        count = conn.execute("SELECT COUNT(*) FROM tax_liabilities").fetchone()[0]
+        mod.up(conn)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM tax_liabilities").fetchone()[0], count)
+        self.assertTrue(mod.verify(conn))
         conn.close()

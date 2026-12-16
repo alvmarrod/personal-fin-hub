@@ -5,13 +5,14 @@
   import { displayCurrency, setDisplayCurrency, currencySymbol, getSymbolFor } from '$lib/preferences/currency.svelte';
   import { formatAmount, formatDate, maskAmount } from '$lib/utils/format.svelte';
   import { countryLabel } from '$lib/utils/countries.js';
-  import { countryColors, countrySplit, rulesetCountry } from '$lib/utils/taxView.js';
+  import { buildChartDatasets, countryColors, countrySplit } from '$lib/utils/taxView.js';
   import { LoadingSpinner, EmptyState } from '$lib/components/index.js';
   import ChartCard from '$lib/components/ChartCard.svelte';
   import StackedBarChart from '$lib/components/charts/StackedBarChart.svelte';
   import Select from '$lib/components/Select.svelte';
   import Button from '$lib/components/Button.svelte';
   import EditTransactionModal from '$lib/components/modals/EditTransactionModal.svelte';
+  import TaxLiabilityModal from '$lib/components/modals/TaxLiabilityModal.svelte';
   import TutorialOverlay from '$lib/tutorial/TutorialOverlay.svelte';
   import ReplayButton from '$lib/tutorial/replay/ReplayButton.svelte';
   import * as tutorialStore from '$lib/tutorial/TutorialStore.svelte';
@@ -69,44 +70,30 @@
   const chartData = $derived.by(() => {
     if (!taxable) return null;
     const years = taxable.fiscal_years;
-    const colors = countryColors(years, taxable.ruleset);
-    const computedCountry = rulesetCountry(taxable.ruleset);
-    const datasets = [
-      {
-        label: computedCountry
-          ? `${t('tax.reconciliation.computed')} · ${countryLabel(computedCountry, locale())}`
-          : t('tax.reconciliation.computed'),
-        data: years.map((y) => y.total_tax_owed ?? 0),
-        color: computedCountry ? colors.get(computedCountry) : colors.get(null),
-        stack: 'computed',
-      },
-    ];
-    const confirmedCodes = new Set();
-    for (const year of years) {
-      for (const entry of year.confirmed_by_country ?? []) confirmedCodes.add(entry.country_code ?? null);
-    }
-    if (confirmedCodes.size === 0) {
-      datasets.push({
-        label: t('tax.reconciliation.confirmed'),
-        data: years.map((y) => y.total_confirmed ?? 0),
-        color: colors.get(null),
-        stack: 'confirmed',
-      });
-    } else {
-      const sorted = [...confirmedCodes].sort((a, b) => (a ?? 'zz').localeCompare(b ?? 'zz'));
-      for (const code of sorted) {
-        datasets.push({
-          label: `${t('tax.reconciliation.confirmed')} · ${code ? countryLabel(code, locale()) : t('tax.notSet')}`,
-          data: years.map(
-            (y) => (y.confirmed_by_country ?? []).find((entry) => (entry.country_code ?? null) === code)?.total ?? 0,
-          ),
-          color: colors.get(code) ?? colors.get(null),
-          stack: 'confirmed',
-        });
-      }
-    }
-    return { labels: years.map((y) => String(y.fiscal_year)), datasets };
+    return {
+      labels: years.map((y) => String(y.fiscal_year)),
+      datasets: buildChartDatasets(
+        years,
+        countryColors(years),
+        { computed: t('tax.reconciliation.computed'), confirmed: t('tax.reconciliation.confirmed') },
+        (code) => countryLabel(code, locale()),
+        t('tax.notSet'),
+      ),
+    };
   });
+
+  let liabilityModalOpen = $state(false);
+  let liabilityPrefill = $state(null);
+
+  function openLiabilityFromLine(item, line, fiscalYear) {
+    liabilityPrefill = {
+      ruleset_key: item.fiscal_rule || ruleset,
+      tax_definition_id: line.tax_definition_id,
+      country_code: line.country_code || '',
+      year_start: fiscalYear,
+    };
+    liabilityModalOpen = true;
+  }
 
   function taxCategoryKey(cat) {
     return cat === 'capital_gains' ? 'capitalGains' : cat;
@@ -233,7 +220,7 @@
             <td class="num">{year.num_dividends}</td>
           </tr>
           {#if expandedYear === year.fiscal_year && year.items?.length > 0}
-            {@const split = countrySplit(year, ruleset)}
+            {@const split = countrySplit(year)}
             <tr class="items-row">
               <td colspan="7">
                 {#if split.length > 0}
@@ -328,7 +315,14 @@
                                 <tbody>
                                   {#each item.taxes as line (line.tax_definition_id)}
                                     <tr>
-                                      <td>{line.name}</td>
+                                      <td>
+                                        {line.name}
+                                        {#if line.confirmed != null && line.liability_id == null}
+                                          <Button variant="ghost" size="sm" onclick={() => openLiabilityFromLine(item, line, year.fiscal_year)}>
+                                            {t('tax.createLiability')}
+                                          </Button>
+                                        {/if}
+                                      </td>
                                       <td>{line.country_code ? countryLabel(line.country_code, locale()) : '—'}</td>
                                       <td class="num">{formatMoney(line.computed, _currencySymbol)}</td>
                                       <td class="num">{line.confirmed == null ? '—' : formatMoney(line.confirmed, _currencySymbol)}</td>
@@ -364,6 +358,13 @@
 {/if}
 
 <TutorialOverlay definition={taxTutorial} page="tax" onfinish={loadAll} />
+
+<TaxLiabilityModal
+  open={liabilityModalOpen}
+  prefill={liabilityPrefill}
+  onclose={() => { liabilityModalOpen = false; liabilityPrefill = null; }}
+  onsuccess={() => { liabilityModalOpen = false; liabilityPrefill = null; loadAll(); }}
+/>
 
 <EditTransactionModal
   open={editModalOpen}

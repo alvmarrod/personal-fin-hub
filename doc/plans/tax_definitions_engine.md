@@ -1,6 +1,6 @@
 # Plan — Tax Definitions Engine
 
-**Status**: implemented
+**Status**: implemented; tax identity/liability split completed in `doc/plans/tax_liabilities.md` (migration `041_tax_liabilities`).
 **Depends on**: Fiscal-Rules P&L Engine (`doc/plans/fiscal_rules_pnl_engine.md`), Tax Page (`doc/plans/tax_page.md`).
 **Scope**: replace the hardcoded, per-ruleset `TaxModel` classes and the free-text `tax_type` vocabulary with a versioned data catalog, so new country-specific taxes, broker fees, and cross-border withholding can be added or corrected without new code branches.
 
@@ -15,7 +15,7 @@ The current model conflates several distinct concerns into a small, hardcoded se
 
 ## Design decisions (confirmed)
 
-1. **Two separate catalogs.** Country-level tax/levy definitions (state impositions: capital gains, dividends, Spain's Tasa Tobin, foreign withholding) and broker fee definitions (private commissions: buy/sell/FX commissions) are modeled as two independent tables. A tax is never a fee and vice versa, regardless of how either is labeled colloquially.
+1. **Two separate catalogs.** Country-level tax/levy definitions (state impositions: capital gains, dividends, Spain's Tasa Tobin, foreign withholding) and broker fee definitions (private commissions: buy/sell/FX commissions) are modeled as two independent tables. A tax is never a fee and vice versa, regardless of how either is labeled colloquially. **Updated by `tax_liabilities.md`:** `tax_definitions` is now the tax identity; ruleset/rate/year/country computations live on `tax_liabilities`.
 
 2. **No separate "taxable magnitude" per definition.** A `tax_definitions` row always computes automatically as `rate × the operation's own gross amount` (the transaction's own `total_value`/gross buy or sell amount) — never a derived net figure. If this formula doesn't fit a given tax in practice, the automatic figure is simply wrong, and the user corrects it by entering a confirmed amount — the same override mechanism used everywhere else (decision 7 below), not a special case requiring a richer formula.
 

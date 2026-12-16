@@ -75,11 +75,10 @@ from services.pnl_rules import (
 from services.tax_engine import (
     ItemTaxResult,
     compute_fiscal_year,
-    get_base_categories,
-    get_base_rates,
     get_confirmed_tax_map,
     get_tax_definitions,
-    resolve_tax_base,
+    get_tax_liabilities,
+    resolve_annual_liabilities,
 )
 
 
@@ -1389,6 +1388,7 @@ def get_taxable_pnl_extended(
 
     # Tax engine (§17.9-§17.11): data-driven from the versioned catalog.
     definitions = get_tax_definitions(conn)
+    liabilities = get_tax_liabilities(conn)
     confirmed_map = get_confirmed_tax_map(conn)
 
     def _convert_tax(amount: float, currency: str, at: datetime) -> float:
@@ -1416,28 +1416,33 @@ def get_taxable_pnl_extended(
         bucket["dividends_taxable"] = round(bucket["dividends_taxable"], 4)
         bucket["total_taxable"] = round(bucket["realized_gains_taxable"] + bucket["dividends_taxable"], 4)
 
-        base_row = resolve_tax_base(conn, resolved_ruleset, key)
-        had_base = had_base or base_row is not None
-        categories = get_base_categories(conn, base_row["id"]) if base_row else []
-        rates = get_base_rates(conn, base_row["id"]) if base_row else []
+        annual_liabilities = resolve_annual_liabilities(conn, resolved_ruleset, key)
         result = compute_fiscal_year(
             [_item_to_engine(i) for i in bucket["items"]],
-            base_row,
-            categories,
-            rates,
+            None,
+            [],
+            [],
             definitions,
             confirmed_map,
             _convert_tax,
             display_currency,
+            liabilities=liabilities,
+            annual_liabilities=annual_liabilities,
         )
         bucket["tax_owed"] = dict(result.tax_owed)
-        bucket["total_tax_owed"] = result.total_tax_owed if base_row is not None else None
-        total_tax_owed += result.total_tax_owed
+        has_annual = result.has_annual
+        had_base = had_base or result.has_computed
+        bucket["total_tax_owed"] = result.total_tax_owed if result.has_computed else None
+        total_tax_owed += result.total_tax_owed if result.has_computed else 0.0
         bucket["confirmed"] = dict(result.confirmed)
         bucket["total_confirmed"] = round(result.total_confirmed, 4)
         bucket["confirmed_by_country"] = [
             CountryTaxTotal(country_code=code, total=amount)
             for code, amount in sorted(result.confirmed_by_country.items(), key=lambda pair: pair[0] or "")
+        ]
+        bucket["computed_by_country"] = [
+            CountryTaxTotal(country_code=code, total=amount)
+            for code, amount in sorted(result.computed_by_country.items(), key=lambda pair: pair[0] or "")
         ]
         if result.total_confirmed > 0:
             had_confirmed = True
@@ -1448,10 +1453,11 @@ def get_taxable_pnl_extended(
         per_item = {r.transaction_id: r for r in result.per_item}
         for item in bucket["items"]:
             entry = per_item.get(item.transaction_id, ItemTaxResult(item.transaction_id, item.category, 0.0))
-            item.tax_owed = entry.tax_owed if base_row is not None else None
+            item.tax_owed = entry.tax_owed if has_annual else None
             item.taxes = [
                 TaxDefinitionLine(
                     tax_definition_id=r.tax_definition_id,
+                    liability_id=r.liability_id,
                     slug=r.slug,
                     name=r.name,
                     country_code=r.country_code,

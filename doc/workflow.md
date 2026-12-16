@@ -612,7 +612,10 @@ editor must be available for `income_category = 'dividends'` transactions, not o
 also selects the country that levied it (from the full ISO list); the country is
 optional so legacy rows can load, and the editor warns while it is unset. The
 same definition may appear twice with different countries (ES and JP foreign
-withholding). Tax amounts are positive only.
+withholding). Tax amounts are positive only. Every tax definition is selectable
+under any ruleset (foreign taxes are confirmed-only); computed estimates come
+from ruleset `tax_liabilities` (`doc/plans/tax_liabilities.md`). A confirmed line
+without a linked liability can create one from the Tax page.
 
 #### 6.2 Modal editors (Add / Edit Transaction modals)
 

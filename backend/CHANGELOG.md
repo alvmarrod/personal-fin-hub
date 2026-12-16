@@ -7,7 +7,8 @@ All notable changes to the backend service.
 ### Added
 
 - **Tax country**: `transaction_taxes.country_code` records the country that levied an applied tax (ISO 3166-1 alpha-2, nullable). `tax_definitions` stay country-agnostic. Migration `039_transaction_tax_country` adds the column and seeds the `local_tax` definition.
-- **Confirmed taxes by country**: `GET /analytics/taxable-pnl-extended` returns `confirmed_by_country` per fiscal year as `{ country_code, total }` (display currency; null = unset).
+- **Tax liabilities**: migration `041_tax_liabilities` adds `tax_liabilities` (ruleset + tax definition + country + optional year rate) and links `tax_bases.liability_id`; `tax_definitions` becomes the tax identity. `GET/POST/PUT/DELETE /tax-liabilities` manages them. Annual bases and per-operation rates are both computed liabilities and both count in `total_tax_owed`.
+- **Confirmed taxes by country**: `GET /analytics/taxable-pnl-extended` returns `confirmed_by_country` and `computed_by_country` per fiscal year as `{ country_code, total }` (display currency; null = unset). Per-item tax lines carry `liability_id`.
 - **Transaction tax API**: create, update and full-transaction payloads and responses carry `country_code`; the analytics per-item tax line includes it.
 
 ### Changed

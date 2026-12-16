@@ -12,26 +12,15 @@ const COUNTRY_PALETTE = [
 ];
 const UNSET_COLOR = '#adb5bd';
 
-/** Country whose tax base computes the selected ruleset, when it has one. */
-export function rulesetCountry(ruleset) {
-  if (ruleset === 'spain') return 'ES';
-  if (ruleset === 'japan') return 'JP';
-  return null;
-}
-
 /**
- * Per-year country split: computed tax on the ruleset country, confirmed taxes
- * on the country recorded on each applied tax row. Empty rows are omitted.
+ * Per-year country split: computed liabilities and confirmed taxes merged by
+ * country. Empty rows are omitted.
  */
-export function countrySplit(year, ruleset) {
+export function countrySplit(year) {
   const rows = new Map();
-  const computedCountry = rulesetCountry(ruleset);
-  if (computedCountry && year.total_tax_owed != null) {
-    rows.set(computedCountry, {
-      country_code: computedCountry,
-      computed: year.total_tax_owed,
-      confirmed: 0,
-    });
+  for (const entry of year.computed_by_country ?? []) {
+    const code = entry.country_code ?? null;
+    rows.set(code, { country_code: code, computed: entry.total, confirmed: 0 });
   }
   for (const entry of year.confirmed_by_country ?? []) {
     const code = entry.country_code ?? null;
@@ -50,19 +39,72 @@ export function countrySplit(year, ruleset) {
 }
 
 /** Stable color per country across the computed and confirmed bars. */
-export function countryColors(years, ruleset) {
+export function countryColors(years) {
   const codes = new Set();
   for (const year of years) {
+    for (const entry of year.computed_by_country ?? []) {
+      if (entry.country_code) codes.add(entry.country_code);
+    }
     for (const entry of year.confirmed_by_country ?? []) {
       if (entry.country_code) codes.add(entry.country_code);
     }
   }
-  const computed = rulesetCountry(ruleset);
-  if (computed) codes.add(computed);
   const colors = new Map();
   [...codes].sort().forEach((code, index) => {
     colors.set(code, COUNTRY_PALETTE[index % COUNTRY_PALETTE.length]);
   });
   colors.set(null, UNSET_COLOR);
   return colors;
+}
+
+/** Build stacked chart datasets: computed and confirmed series per country. */
+export function buildChartDatasets(years, colors, labels, countryLabel, notSetLabel) {
+  const datasets = [];
+  const computedCodes = new Set();
+  for (const year of years) {
+    for (const entry of year.computed_by_country ?? []) computedCodes.add(entry.country_code ?? null);
+  }
+  if (computedCodes.size === 0) {
+    datasets.push({
+      label: labels.computed,
+      data: years.map((y) => y.total_tax_owed ?? 0),
+      color: colors.get(null),
+      stack: 'computed',
+    });
+  } else {
+    for (const code of [...computedCodes].sort((a, b) => (a ?? 'zz').localeCompare(b ?? 'zz'))) {
+      datasets.push({
+        label: `${labels.computed} · ${code ? countryLabel(code) : notSetLabel}`,
+        data: years.map(
+          (y) => (y.computed_by_country ?? []).find((e) => (e.country_code ?? null) === code)?.total ?? 0,
+        ),
+        color: colors.get(code) ?? colors.get(null),
+        stack: 'computed',
+      });
+    }
+  }
+  const confirmedCodes = new Set();
+  for (const year of years) {
+    for (const entry of year.confirmed_by_country ?? []) confirmedCodes.add(entry.country_code ?? null);
+  }
+  if (confirmedCodes.size === 0) {
+    datasets.push({
+      label: labels.confirmed,
+      data: years.map((y) => y.total_confirmed ?? 0),
+      color: colors.get(null),
+      stack: 'confirmed',
+    });
+  } else {
+    for (const code of [...confirmedCodes].sort((a, b) => (a ?? 'zz').localeCompare(b ?? 'zz'))) {
+      datasets.push({
+        label: `${labels.confirmed} · ${code ? countryLabel(code) : notSetLabel}`,
+        data: years.map(
+          (y) => (y.confirmed_by_country ?? []).find((e) => (e.country_code ?? null) === code)?.total ?? 0,
+        ),
+        color: colors.get(code) ?? colors.get(null),
+        stack: 'confirmed',
+      });
+    }
+  }
+  return datasets;
 }

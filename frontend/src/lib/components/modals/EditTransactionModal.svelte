@@ -489,14 +489,9 @@
 
   let countryOptionsList = $derived(countryOptions(locale()));
 
-  // Catalog-backed options. The same definition may be applied twice with
-  // different countries, so it is never excluded by reuse; the row's current
-  // definition stays visible even when ineligible for the current ruleset.
-  let eligibleTaxDefinitions = $derived(
-    taxDefinitions.filter(
-      (d) => !formRuleset || d.ruleset_key == null || d.ruleset_key === formRuleset,
-    ),
-  );
+  // Every tax identity is selectable: foreign-country taxes are confirmed-only
+  // and valid under any ruleset. Computed estimates come from ruleset liabilities.
+  let eligibleTaxDefinitions = $derived(taxDefinitions);
 
   function taxOptionsFor(rowIndex) {
     const list = [...eligibleTaxDefinitions];

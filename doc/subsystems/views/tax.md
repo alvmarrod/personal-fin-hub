@@ -50,8 +50,8 @@ One row per fiscal year with columns:
 
 | Column | Content |
 |--------|---------|
-| Country | Localized country name. The ruleset's country row carries the computed tax; other countries appear when they have confirmed tax. "Not set" covers legacy rows with no country. |
-| Computed | The year's `total_tax_owed` on the ruleset-country row; `—` elsewhere (computed tax is not allocated across countries). |
+| Country | Localized country name from the country assigned to each tax liability (`computed_by_country`) and/or confirmed taxes (`confirmed_by_country`). "Not set" covers rows with no country. |
+| Computed | Sum of computed tax liabilities for that country; `—` when none. |
 | Confirmed | `confirmed_by_country` total for that country, or `—`. |
 
 **Expanded year — per-item table:**
@@ -111,11 +111,12 @@ Same callout pattern as the Performance page: rendered when the response's `rate
 
 ### Tax Bases & Definitions
 
-- CRUD list over `tax_bases` (annual computation per ruleset: progressive brackets via `tax_base_rates`, or a flat rate) and `tax_definitions` (per-operation levies — Tasa Tobin, foreign withholding — each with a name and an optional rate).
-- **Add/Edit** opens a modal per table: tax base (ruleset, computation type, brackets or flat rate, optional `year_start`); tax definition (ruleset or generic, name, optional rate, optional `year_start`). Delete goes through the confirm modal.
-- No per-profile overrides (unlike the old rate table) — the user corrects a specific operation's amount directly on that transaction, not the definition's own rate.
-- Seeded defaults: Spain progressive savings brackets + Tasa Tobin, Japan flat rate, generic foreign-withholding and local-tax definitions (rate unset).
-- The applied country is chosen per tax row on the transaction form, not on the definition.
+- CRUD list over **tax liabilities** (`ruleset_key`, `tax_definition_id`, `country_code`, `year_start`, optional per-operation `rate`), **tax definitions** (tax identity: name/slug) and **tax bases** (annual computation linked to a liability: progressive brackets or flat rate).
+- **Add/Edit** opens a modal per table: liability (ruleset, definition, country, year start, optional rate); definition (name/slug); base (liability, computation, categories, brackets/flat rate). Delete goes through the confirm modal; deleting a liability removes its base.
+- No per-profile overrides — the user corrects a specific operation's amount directly on that transaction, never the definition's own rate.
+- Seeded liabilities: Spain progressive savings + Tasa Tobin, Japan flat rate, default copy; generic foreign-withholding and local-tax definitions have no liability (confirmed-only). Foreign liabilities are never inferred.
+- The applied country on a transaction tax row is chosen per row; computed taxes use the liability's country.
+- A confirmed tax line without a linked liability offers **Create liability** on the Tax page, prefilled with ruleset, definition, country and fiscal year.
 
 ### Broker Fee Definitions
 

@@ -1565,8 +1565,9 @@ class TaxBaseRate(BaseModel):
 
 
 class TaxBaseCreate(BaseModel):
-    ruleset_key: str
-    name: str
+    liability_id: int | None = None
+    ruleset_key: str | None = None
+    name: str | None = None
     computation: Literal["progressive", "flat"]
     flat_rate: float | None = None
     year_start: int | None = None
@@ -1576,6 +1577,7 @@ class TaxBaseCreate(BaseModel):
 
 class TaxBaseResponse(BaseModel):
     id: int
+    liability_id: int | None = None
     ruleset_key: str
     name: str
     computation: Literal["progressive", "flat"]
@@ -1604,6 +1606,36 @@ class TaxDefinitionResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TaxLiabilityCreate(BaseModel):
+    ruleset_key: str
+    tax_definition_id: int
+    country_code: str | None = None
+    year_start: int | None = None
+    rate: float | None = None
+
+    @field_validator("country_code")
+    @classmethod
+    def _normalize_country(cls, value: str | None) -> str | None:
+        if value is None or value.strip() == "":
+            return None
+        value = value.strip().upper()
+        if len(value) != 2 or not value.isalpha():
+            raise ValueError("country_code must be a 2-letter ISO 3166-1 code")
+        return value
+
+
+class TaxLiabilityResponse(BaseModel):
+    id: int
+    ruleset_key: str
+    tax_definition_id: int
+    tax_definition_slug: str | None = None
+    tax_definition_name: str | None = None
+    country_code: str | None = None
+    year_start: int | None = None
+    rate: float | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
 class BrokerFeeDefinitionCreate(BaseModel):
     name: str
 
@@ -1623,6 +1655,7 @@ class TaxDefinitionLine(BaseModel):
     """Per-definition computed/confirmed resolution on one item (§17.12)."""
 
     tax_definition_id: int
+    liability_id: int | None = None
     slug: str
     name: str
     country_code: str | None = None
@@ -1674,6 +1707,7 @@ class TaxablePnlFiscalYearExtended(BaseModel):
     confirmed: dict[str, float] = {}  # per-category confirmed amounts, display currency (§17.9/decision 5)
     total_confirmed: float = 0.0
     confirmed_by_country: list[CountryTaxTotal] = []
+    computed_by_country: list[CountryTaxTotal] = []
     items: list[TaxablePnlItem] = []
 
 

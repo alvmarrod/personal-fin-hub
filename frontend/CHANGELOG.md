@@ -8,12 +8,14 @@ All notable changes to the frontend service.
 
 - **Number-input examples**: every numeric form field without an example now shows the supported format (`e.g. 1234.56`), including dividend gross/net, debt, strategy, retirement and tax-base fields.
 - **Tax country**: each tax attached to a transaction can record the country that levied it, from a full localized ISO country list, so ES and JP foreign withholding can coexist on one dividend. The catalog also seeds a `Local Tax` definition.
-- **Country split on the Tax page**: the reconciliation bars are stacked by country, and each expanded fiscal year shows a Country | Computed | Confirmed table. Confirmed totals come from a new per-year `confirmed_by_country` field.
+- **Country split on the Tax page**: the reconciliation bars are stacked by country, and each expanded fiscal year shows a Country | Computed | Confirmed table. Computed and confirmed totals come from `computed_by_country` / `confirmed_by_country`; computed lines carry `liability_id`.
+- **Tax liabilities**: Settings gains a Tax Liabilities section (ruleset, definition, country, year start, optional per-operation rate), tax bases link to a liability, and tax definitions are simple identities. A confirmed tax line without a linked liability can **Create liability** from the Tax page.
 
 ### Changed
 
 - **Confirmed taxes are informational**: they no longer reduce the computed annual tax, and there is no automatic double-taxation relief between countries. The tax page shows each line's country.
 - **Pasted amounts**: number fields accept values in the user's number format (`1.234,56` or `1,234.56`) and normalize them to a dot decimal, independent of the display setting.
+- **Tax entry**: every tax definition is selectable under any ruleset with a country; computed estimates come from ruleset liabilities.
 
 ### Fixed
 
