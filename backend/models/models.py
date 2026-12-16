@@ -88,7 +88,7 @@ class CurrencyHoldingHistory(BaseModel):
 
 class RateChartDataset(BaseModel):
     label: str
-    data: list[float]
+    data: list[float | None]
     axis: str
     color: str
 

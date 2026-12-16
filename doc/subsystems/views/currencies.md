@@ -72,6 +72,7 @@
 - Backend receives `base_currency` parameter
 - Generates datasets for all other currencies vs base
 - **JPY special handling:** JPY pairs use right Y-axis and inverted values (e.g., 160 JPY/USD instead of 0.00625 USD/JPY) for readability
+- **Date alignment:** every dataset uses the sorted union of dates across pairs; a date without a quote carries the previous close, and dates before a pair's first quote are `null`
 
 ## Sync Behavior
 

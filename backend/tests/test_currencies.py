@@ -878,6 +878,40 @@ class TestHoldingsAndRateChart(unittest.TestCase):
         self.assertEqual(result.datasets[0].axis, "right")
         self.assertAlmostEqual(result.datasets[0].data[0], 160.0)
 
+    def test_get_rate_chart_data_aligns_dates_across_pairs(self):
+        svc = self.import_service()
+        from db import queries
+
+        queries.create_self_rate(self.conn, "EUR", datetime(2025, 1, 1))
+        queries.create_self_rate(self.conn, "JPY", datetime(2025, 1, 1))
+        queries.create_self_rate(self.conn, "USD", datetime(2025, 1, 1))
+        # EUR/USD misses the first date; EUR/JPY misses the third date.
+        queries.insert_rate(self.conn, "EUR", "USD", 1.10, datetime(2025, 6, 2))
+        queries.insert_rate(self.conn, "EUR", "USD", 1.12, datetime(2025, 6, 3))
+        queries.insert_rate(self.conn, "EUR", "USD", 1.13, datetime(2025, 6, 4))
+        queries.insert_rate(self.conn, "EUR", "JPY", 170.0, datetime(2025, 6, 1))
+        queries.insert_rate(self.conn, "EUR", "JPY", 172.0, datetime(2025, 6, 2))
+        queries.insert_rate(self.conn, "EUR", "JPY", 174.0, datetime(2025, 6, 4))
+
+        result = svc.get_rate_chart_data("EUR", "2025-06-01", "2025-06-04")
+        self.assertEqual(result.labels, ["2025-06-01", "2025-06-02", "2025-06-03", "2025-06-04"])
+        by_label = {d.label: d for d in result.datasets}
+        self.assertEqual(set(by_label), {"JPY/EUR", "USD/EUR"})
+
+        usd = by_label["USD/EUR"].data
+        self.assertEqual(len(usd), 4)
+        self.assertIsNone(usd[0])
+        self.assertAlmostEqual(usd[1], 1 / 1.10)
+        self.assertAlmostEqual(usd[2], 1 / 1.12)
+        self.assertAlmostEqual(usd[3], 1 / 1.13)
+
+        jpy = by_label["JPY/EUR"].data
+        self.assertEqual(len(jpy), 4)
+        self.assertAlmostEqual(jpy[0], 170.0)
+        self.assertAlmostEqual(jpy[1], 172.0)
+        self.assertAlmostEqual(jpy[2], 172.0)  # forward-filled holiday
+        self.assertAlmostEqual(jpy[3], 174.0)
+
     # Route tests -----------------------------------------------------------
 
     def test_holdings_route(self):
