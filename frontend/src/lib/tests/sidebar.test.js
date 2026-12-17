@@ -1,21 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
-import { page } from '$app/stores';
+import { page } from '$app/state';
 import { setLocale } from '$lib/i18n/index.svelte';
 import * as tutorialStore from '$lib/tutorial/TutorialStore.svelte';
 import Sidebar from '../components/Sidebar.svelte';
-
-vi.mock('$app/stores', async () => {
-  const { writable } = await import('svelte/store');
-  return { page: writable({ url: new URL('http://localhost/') }) };
-});
 
 vi.mock('$lib/api/client.js', () => ({
   api: { get: vi.fn(() => Promise.resolve({ version: '0.41.0' })) },
 }));
 
 function setPath(path) {
-  page.set({ url: new URL(`http://localhost${path}`) });
+  page.url = new URL(`http://localhost${path}`);
 }
 
 describe('Sidebar groups', () => {

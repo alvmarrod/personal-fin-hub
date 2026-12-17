@@ -46,7 +46,7 @@ Dependency Review was removed from the blocking gate because the repository depe
 - Application asymmetric crypto: none found. If JWT signing, encryption keys or signatures are added, record key types/sizes and a migration plan to ML-DSA (signing) / ML-KEM (key exchange).
 - TLS: terminated by the external shared reverse proxy, outside this repository. Run `testssl.sh` or `sslyze` from a network position that can reach the deployed endpoint; verify TLS 1.2+, modern cipher suites, certificate key type and hybrid X25519+ML-KEM support when the proxy stack supports it.
 - SSH, code-signing and external certificate keys: track outside the repo and migrate to hybrid/PQC algorithms as vendor support lands.
-- Base images: pin versions/digests (`python:3.13-slim`, `nginxinc/nginx-unprivileged:1.31-alpine`, `oven/bun:1.3.10`). Runtime images apply OS security upgrades at build time.
+- Base images: pin versions/digests (`python:3.13-slim`, `nginxinc/nginx-unprivileged:1.31-alpine`, `oven/bun:1.4.5`). Runtime images apply OS security upgrades at build time.
 
 ## Reproducing locally
 
@@ -58,7 +58,7 @@ docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git \
 # Dependencies
 mkdir -p /tmp/sec && docker run --rm -v "$PWD:/src" -v /tmp/sec:/out -w /src \
   ghcr.io/google/osv-scanner-action:v2.7.1 scan source \
-  --config .osv-scanner.toml --lockfile backend/uv.lock --lockfile frontend/bun.lock \
+  --lockfile backend/uv.lock --lockfile frontend/bun.lock \
   --format json --output-file /out/osv.json
 python3 scripts/security_dependency_gate.py /tmp/sec/osv.json
 
@@ -80,6 +80,5 @@ python3 scripts/security_advisory.py
 ## Allowlists and exceptions
 
 - `.gitleaks.toml`: allows the `key: 'identifier'` metadata lines in the screener files (false positives for `generic-api-key`).
-- `.osv-scanner.toml`: ignores `GHSA-3r8g-jcqq-3p5j` (SvelteKit experimental remote functions; not used by this static app) until **2027-06-30**. Revisit before upgrading SvelteKit (requires SvelteKit 3 + Vite 8).
 - `.github/zizmor.yml`: ignores `dangerous-triggers` for `release.yml`, which triggers on CI success for `main`, validates the source repo/branch and checks out the verified head SHA.
 - Do not broaden these allowlists to suppress findings without a written reason and an expiry date where supported.

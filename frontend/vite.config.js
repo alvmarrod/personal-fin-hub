@@ -1,3 +1,4 @@
+import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
@@ -22,7 +23,21 @@ function startupLog() {
 }
 
 export default defineConfig({
-  plugins: [sveltekit(), startupLog()],
+  plugins: [
+    sveltekit({
+      adapter: adapter({
+        fallback: 'index.html',
+        pages: 'build',
+        assets: 'build',
+        precompress: false,
+        strict: true
+      }),
+      alias: {
+        '$lib': 'src/lib'
+      }
+    }),
+    startupLog()
+  ],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
