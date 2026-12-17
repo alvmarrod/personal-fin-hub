@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Screener field metadata uses `key: 'identifier'`, not credentials"
+paths = [
+  '''frontend/src/lib/utils/screening\.js$''',
+  '''frontend/src/lib/tests/screening\.test\.js$''',
+]
