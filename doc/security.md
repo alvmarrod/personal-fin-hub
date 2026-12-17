@@ -46,7 +46,7 @@ Dependency Review was removed from the blocking gate because the repository depe
 - Application asymmetric crypto: none found. If JWT signing, encryption keys or signatures are added, record key types/sizes and a migration plan to ML-DSA (signing) / ML-KEM (key exchange).
 - TLS: terminated by the external shared reverse proxy, outside this repository. Run `testssl.sh` or `sslyze` from a network position that can reach the deployed endpoint; verify TLS 1.2+, modern cipher suites, certificate key type and hybrid X25519+ML-KEM support when the proxy stack supports it.
 - SSH, code-signing and external certificate keys: track outside the repo and migrate to hybrid/PQC algorithms as vendor support lands.
-- Base images: pin versions/digests (`python:3.13-slim`, `nginxinc/nginx-unprivileged:1.31-alpine`, `oven/bun:1.3.10`). Runtime images apply OS security upgrades at build time.
+- Base images: pin versions/digests (`python:3.13-slim`, `nginxinc/nginx-unprivileged:1.31-alpine`, `oven/bun:1.4.5`). Runtime images apply OS security upgrades at build time.
 
 ## Reproducing locally
 
