@@ -1,0 +1,77 @@
+rules:
+  - id: weak-hash-md5-sha1
+    languages: [python, javascript, typescript]
+    message: "Weak hash (MD5/SHA-1). Use SHA-256 or better for security-sensitive hashing."
+    severity: WARNING
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: crypto.createHash("md5")
+      - pattern: crypto.createHash("sha1")
+
+  - id: pbkdf2-password-hash
+    languages: [python]
+    message: "PBKDF2-HMAC is used for password hashing. Consider Argon2id or scrypt for new code."
+    severity: INFO
+    pattern: hashlib.pbkdf2_hmac(...)
+
+  - id: weak-cipher-algorithm
+    languages: [python]
+    message: "Weak cipher algorithm. Use AES-GCM or ChaCha20-Poly1305."
+    severity: WARNING
+    pattern-either:
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.ARC4(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.TripleDES(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.DES(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.Blowfish(...)
+      - pattern: cryptography.hazmat.primitives.ciphers.algorithms.IDEA(...)
+
+  - id: ecb-cipher-mode
+    languages: [python]
+    message: "ECB mode leaks plaintext structure. Use an authenticated mode such as GCM."
+    severity: WARNING
+    pattern: cryptography.hazmat.primitives.ciphers.modes.ECB(...)
+
+  - id: weak-rsa-key-size
+    languages: [python]
+    patterns:
+      - pattern: cryptography.hazmat.primitives.asymmetric.rsa.generate_private_key(..., key_size=$BITS, ...)
+      - metavariable-comparison:
+          metavariable: $BITS
+          comparison: $BITS < 3072
+    message: "RSA key smaller than 3072 bits. Prefer 3072+ bits; plan for ML-DSA/ML-KEM."
+    severity: WARNING
+
+  - id: tls-verification-disabled
+    languages: [python, javascript, typescript]
+    message: "TLS certificate verification is disabled."
+    severity: WARNING
+    pattern-either:
+      - pattern: requests.get(..., verify=False, ...)
+      - pattern: requests.request(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+      - pattern: ssl.CERT_NONE
+      - pattern: $CTX.check_hostname = False
+      - pattern: "rejectUnauthorized: false"
+
+  - id: deprecated-tls-protocol
+    languages: [python, javascript, typescript]
+    message: "Deprecated TLS protocol (TLS 1.0/1.1). Require TLS 1.2+ and plan for hybrid post-quantum key exchange."
+    severity: WARNING
+    pattern-either:
+      - pattern: ssl.PROTOCOL_TLSv1
+      - pattern: ssl.PROTOCOL_TLSv1_1
+      - pattern: ssl.TLSVersion.TLSv1
+      - pattern: ssl.TLSVersion.TLSv1_1
+      - pattern: '"TLSv1"'
+      - pattern: '"TLSv1.1"'
+
+  - id: insecure-random-for-secret
+    languages: [python, javascript, typescript]
+    message: "Non-cryptographic randomness. Use secrets/os.urandom or crypto.randomBytes for tokens."
+    severity: INFO
+    pattern-either:
+      - pattern: random.choice(...)
+      - pattern: random.choices(...)
+      - pattern: random.randint(...)
+      - pattern: Math.random()

@@ -2,6 +2,12 @@
 
 All notable changes to the frontend service.
 
+## [0.52.1] — 2026-12-17
+
+### Changed
+
+- **Security refresh**: refreshed Bun dependencies with overrides for vulnerable transitive packages (`devalue`, `nanoid`, `picomatch`, `postcss`, `rollup`, `source-map-js`), kept `jsdom` at 30.0.1 for test compatibility, pinned the Bun builder image to 1.3.10, and upgraded Alpine packages at build time with an explicit non-root UID 101 in the frontend image.
+
 ## [0.52.0] — 2026-12-16
 
 ### Changed

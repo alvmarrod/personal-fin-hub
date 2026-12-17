@@ -2,6 +2,12 @@
 
 All notable changes to the backend service.
 
+## [0.43.2] — 2026-12-17
+
+### Changed
+
+- **Security refresh**: upgraded Python runtime dependencies (`uv.lock`) to clear high/critical advisories and hardened the backend image: non-root `appuser` (UID 1000), Debian security upgrades at build time, pinned `uv` 0.13.12, and pip/ensurepip removed from the runtime image.
+
 ## [0.43.1] — 2026-12-16
 
 ### Fixed

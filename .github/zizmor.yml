@@ -1,0 +1,6 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      # release.yml triggers after CI succeeds on main, checks the source
+      # repository/branch and checks out the verified head SHA before tagging.
+      - release.yml
