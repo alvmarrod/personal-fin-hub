@@ -81,7 +81,6 @@ jobs:
             -v "$RUNNER_TEMP/security:/out" \
             -w /src \
             ghcr.io/google/osv-scanner-action:v2.7.1 scan source \
-            --config .osv-scanner.toml \
             --lockfile backend/uv.lock \
             --lockfile frontend/bun.lock \
             --format json \

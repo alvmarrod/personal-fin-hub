@@ -58,7 +58,7 @@ docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git \
 # Dependencies
 mkdir -p /tmp/sec && docker run --rm -v "$PWD:/src" -v /tmp/sec:/out -w /src \
   ghcr.io/google/osv-scanner-action:v2.7.1 scan source \
-  --config .osv-scanner.toml --lockfile backend/uv.lock --lockfile frontend/bun.lock \
+  --lockfile backend/uv.lock --lockfile frontend/bun.lock \
   --format json --output-file /out/osv.json
 python3 scripts/security_dependency_gate.py /tmp/sec/osv.json
 
@@ -80,6 +80,5 @@ python3 scripts/security_advisory.py
 ## Allowlists and exceptions
 
 - `.gitleaks.toml`: allows the `key: 'identifier'` metadata lines in the screener files (false positives for `generic-api-key`).
-- `.osv-scanner.toml`: ignores `GHSA-3r8g-jcqq-3p5j` (SvelteKit experimental remote functions; not used by this static app) until **2027-06-30**. Revisit before upgrading SvelteKit (requires SvelteKit 3 + Vite 8).
 - `.github/zizmor.yml`: ignores `dangerous-triggers` for `release.yml`, which triggers on CI success for `main`, validates the source repo/branch and checks out the verified head SHA.
 - Do not broaden these allowlists to suppress findings without a written reason and an expiry date where supported.

@@ -1,4 +1,0 @@
-[[IgnoredVulns]]
-id = "GHSA-3r8g-jcqq-3p5j"
-effectiveUntil = 2027-06-30
-reason = "Only affects SvelteKit experimental remote functions (form/query/command), not used by this static app. SvelteKit 3 requires a Vite 8 migration."
