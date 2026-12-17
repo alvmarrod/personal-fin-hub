@@ -1,7 +1,6 @@
 <script>
   import { t } from '$lib/i18n/index.svelte';
   import { debtApi } from '$lib/api/debt.js';
-  import { entities as entityApi } from '$lib/api/analytics.js';
   import { formatAmount, maskAmount } from '$lib/utils/format.svelte';
   import Modal from '../Modal.svelte';
   import Button from '../Button.svelte';
