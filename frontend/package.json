@@ -8,7 +8,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
     "@testing-library/svelte": "^5.4.2",
     "chart.js": "^4.4.9",
-    "jsdom": "30.0.1",
+    "jsdom": "31.3.0",
     "svelte": "^5.38.1",
     "vite": "^6.3.5",
     "vitest": "^4.1.10"
