@@ -15,12 +15,24 @@
 |---|---|---|
 | Secrets | Gitleaks (full history) | Any finding not explicitly allowlisted in `.gitleaks.toml` |
 | Dependencies | OSV-Scanner (`backend/uv.lock`, `frontend/bun.lock`) + `scripts/security_dependency_gate.py` | Any advisory group with CVSS `max_severity >= 7.0` |
-| Dependency review | `actions/dependency-review-action` | A PR adds a dependency at high/critical severity |
 | SAST | Semgrep (`p/security-audit`, `p/python`, `p/javascript`) | Any `ERROR` finding |
 | Containers | Trivy config + built backend/frontend images, Hadolint | Fixed high/critical CVEs, high/critical misconfig, Hadolint errors |
 | Workflow hygiene | `actionlint`, `zizmor` | Actionlint errors, zizmor high findings |
 
 The aggregate job is **`Security gate`**. To block merges, configure branch protection/ruleset on `main` and require the `Security gate` check.
+
+## PR report comment
+
+Every ready PR run also posts/updates one sticky comment on the PR (`scripts/post_security_report.py`, marker `<!-- security-report -->`). It contains:
+
+- pass/fail status for every blocking and advisory job;
+- the OSV dependency tables (high/critical blocking + moderate/low advisory);
+- SARIF-derived findings for Gitleaks, Semgrep, Trivy and zizmor, plus Hadolint output;
+- the crypto/EOL/PQC advisory report and SBOM artifact reference.
+
+Job summaries live only in the Actions run; the PR comment is the actionable view. It is updated in place on each push, so the PR does not fill with duplicate comments.
+
+Dependency Review was removed from the blocking gate because the repository dependency-graph API returns 403 until Dependency Graph is enabled in the repository settings. OSV-Scanner still scans both lockfiles on every ready PR and fails on high/critical advisories.
 
 ## Advisory checks (never block)
 

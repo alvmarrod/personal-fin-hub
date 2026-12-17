@@ -41,12 +41,29 @@ jobs:
             --report-path /out/gitleaks.sarif \
             --exit-code 1
 
+      - name: Build report fragment
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reports"
+          python3 scripts/sarif_summary.py "Secrets (Gitleaks)" "$RUNNER_TEMP/sarif/gitleaks.sarif" \
+            > "$RUNNER_TEMP/reports/secrets.md"
+
       - name: Upload Gitleaks SARIF
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: ${{ runner.temp }}/sarif/gitleaks.sarif
           category: gitleaks
+
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-report-secrets
+          path: ${{ runner.temp }}/reports/secrets.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   dependencies:
     name: Dependencies
@@ -58,7 +75,7 @@ jobs:
       - name: OSV Scanner
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/security"
+          mkdir -p "$RUNNER_TEMP/security" "$RUNNER_TEMP/reports"
           docker run --rm \
             -v "$PWD:/src" \
             -v "$RUNNER_TEMP/security:/out" \
@@ -69,21 +86,22 @@ jobs:
             --lockfile frontend/bun.lock \
             --format json \
             --output-file /out/osv.json || true
-          python3 scripts/security_dependency_gate.py "$RUNNER_TEMP/security/osv.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          set +e
+          python3 scripts/security_dependency_gate.py "$RUNNER_TEMP/security/osv.json" \
+            > "$RUNNER_TEMP/reports/dependencies.md"
+          gate=$?
+          set -e
+          cat "$RUNNER_TEMP/reports/dependencies.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$gate"
 
-  dependency-review:
-    name: Dependency review
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          fail-on-severity: high
-          comment-summary-in-pr: never
+          name: security-report-dependencies
+          path: ${{ runner.temp }}/reports/dependencies.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   sast:
     name: SAST
@@ -119,12 +137,29 @@ jobs:
             --output /out/semgrep.sarif \
             backend frontend
 
+      - name: Build report fragment
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reports"
+          python3 scripts/sarif_summary.py "SAST (Semgrep)" "$RUNNER_TEMP/sarif/semgrep.sarif" \
+            > "$RUNNER_TEMP/reports/sast.md"
+
       - name: Upload Semgrep SARIF
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           sarif_file: ${{ runner.temp }}/sarif/semgrep.sarif
           category: semgrep
+
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-report-sast
+          path: ${{ runner.temp }}/reports/sast.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   containers:
     name: Containers
@@ -153,8 +188,10 @@ jobs:
 
       - name: Hadolint
         run: |
+          set -euo pipefail
           docker run --rm -v "$PWD:/src" -w /src hadolint/hadolint:v2.16.1 \
-            hadolint --failure-threshold error backend/Dockerfile frontend/Dockerfile
+            hadolint --failure-threshold error backend/Dockerfile frontend/Dockerfile \
+            2>&1 | tee "$RUNNER_TEMP/hadolint.txt"
 
       - name: Build images
         run: |
@@ -189,6 +226,27 @@ jobs:
             --output /out/trivy-frontend.sarif \
             finhub-frontend:ci
 
+      - name: Build report fragment
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reports"
+          {
+            python3 scripts/sarif_summary.py "Containers (Trivy)" \
+              "$RUNNER_TEMP/sarif/trivy-config.sarif" \
+              "$RUNNER_TEMP/sarif/trivy-backend.sarif" \
+              "$RUNNER_TEMP/sarif/trivy-frontend.sarif"
+            echo
+            echo "#### Hadolint"
+            if [ -s "$RUNNER_TEMP/hadolint.txt" ]; then
+              echo '```'
+              cat "$RUNNER_TEMP/hadolint.txt"
+              echo '```'
+            else
+              echo "No findings."
+            fi
+          } > "$RUNNER_TEMP/reports/containers.md"
+
       - name: Upload Trivy config SARIF
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
@@ -210,6 +268,15 @@ jobs:
           sarif_file: ${{ runner.temp }}/sarif/trivy-frontend.sarif
           category: trivy-frontend
 
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-report-containers
+          path: ${{ runner.temp }}/reports/containers.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   workflow-hygiene:
     name: Workflow hygiene
     if: github.event.pull_request.draft == false
@@ -222,14 +289,51 @@ jobs:
 
       - name: Actionlint
         run: |
-          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+          set -euo pipefail
+          docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 \
+            2>&1 | tee "$RUNNER_TEMP/actionlint.txt"
 
       - name: Zizmor
+        id: zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           version: 1.33.1
           min-severity: high
           advanced-security: true
+
+      - name: Build report fragment
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reports"
+          {
+            echo "### Workflow hygiene"
+            echo
+            echo "#### actionlint"
+            if [ -s "$RUNNER_TEMP/actionlint.txt" ]; then
+              echo '```'
+              cat "$RUNNER_TEMP/actionlint.txt"
+              echo '```'
+            else
+              echo "No findings."
+            fi
+            echo
+            echo "#### zizmor"
+            if [ -s "$RUNNER_TEMP/zizmor" ]; then
+              python3 scripts/sarif_summary.py "zizmor" "$RUNNER_TEMP/zizmor"
+            else
+              echo "No findings or report unavailable."
+            fi
+          } > "$RUNNER_TEMP/reports/workflow-hygiene.md"
+
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-report-workflow-hygiene
+          path: ${{ runner.temp }}/reports/workflow-hygiene.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   crypto-policy:
     name: Crypto advisory
@@ -265,7 +369,16 @@ jobs:
             backend frontend
 
       - name: EOL and PQC advisory
-        run: python3 scripts/security_advisory.py | tee -a "$GITHUB_STEP_SUMMARY"
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/reports"
+          {
+            python3 scripts/security_advisory.py
+            echo
+            python3 scripts/sarif_summary.py "Crypto Semgrep findings" "$RUNNER_TEMP/sarif/crypto.sarif"
+          } > "$RUNNER_TEMP/reports/crypto-policy.md"
+          cat "$RUNNER_TEMP/reports/crypto-policy.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload crypto advisory SARIF
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
@@ -273,6 +386,15 @@ jobs:
         with:
           sarif_file: ${{ runner.temp }}/sarif/crypto.sarif
           category: crypto-advisory
+
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-report-crypto-policy
+          path: ${{ runner.temp }}/reports/crypto-policy.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   sbom:
     name: SBOM
@@ -287,10 +409,25 @@ jobs:
           format: cyclonedx-json
           artifact-name: sbom-cyclonedx.json
 
+      - name: Build report fragment
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports"
+          printf '### SBOM\n\nCycloneDX artifact: sbom-cyclonedx.json.\n' > "$RUNNER_TEMP/reports/sbom.md"
+
+      - name: Upload report fragment
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: security-report-sbom
+          path: ${{ runner.temp }}/reports/sbom.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   security-gate:
     name: Security gate
     if: always() && github.event.pull_request.draft == false
-    needs: [secrets, dependencies, dependency-review, sast, containers, workflow-hygiene]
+    needs: [secrets, dependencies, sast, containers, workflow-hygiene]
     runs-on: ubuntu-latest
     steps:
       - name: Verify blocking security jobs
@@ -304,3 +441,31 @@ jobs:
             echo "One or more blocking security checks failed." >&2
             exit 1
           fi
+
+  security-report:
+    name: Security report
+    if: always() && !cancelled() && github.event.pull_request.draft == false
+    needs: [secrets, dependencies, sast, containers, workflow-hygiene, crypto-policy, sbom, security-gate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download report fragments
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: security-report-*
+          path: ${{ runner.temp }}/reports
+          merge-multiple: true
+
+      - name: Post or update PR security comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: python3 scripts/post_security_report.py "$RUNNER_TEMP/reports"
