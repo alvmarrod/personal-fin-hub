@@ -8,7 +8,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.2.0",
     "@testing-library/svelte": "^5.4.2",
     "chart.js": "^4.4.9",
-    "jsdom": "30.0.1",
+    "jsdom": "31.3.0",
     "svelte": "^5.38.1",
     "vite": "^8.4.2",
     "vitest": "^4.1.10"
@@ -30,10 +30,10 @@
   },
   "overrides": {
     "devalue": "5.9.3",
-    "nanoid": "3.3.18",
-    "picomatch": "4.0.4",
-    "postcss": "8.5.18",
+    "nanoid": "3.3.20",
+    "picomatch": "4.0.7",
+    "postcss": "8.5.35",
     "rollup": "4.59.0",
-    "source-map-js": "1.2.2"
+    "source-map-js": "1.3.0"
   }
 }
