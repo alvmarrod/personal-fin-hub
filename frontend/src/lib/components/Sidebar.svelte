@@ -1,6 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { t } from '$lib/i18n/index.svelte';
   import { api } from '$lib/api/client.js';
   import { APP_VERSION } from '$lib/version.js';
@@ -124,9 +124,9 @@
     return set;
   }
 
-  let currentPath = $derived(normalise($page.url.pathname));
+  let currentPath = $derived(normalise(page.url.pathname));
   let activeGroup = $derived(groupForPath(currentPath));
-  let collapsed = $state(initialCollapsed(normalise($page.url.pathname)));
+  let collapsed = $state(initialCollapsed(normalise(page.url.pathname)));
   let tutorialActive = $derived(tutorialStore.isActive());
   let targetPath = $derived(tutorialStore.sidebarTargetPath());
   let targetGroup = $derived(tutorialActive && targetPath ? groupForPath(targetPath) : '');

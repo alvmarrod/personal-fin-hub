@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { t } from '$lib/i18n/index.svelte';
   import { formatAmount, formatDate as formatDateLocale, maskAmount } from '$lib/utils/format.svelte';
@@ -334,7 +334,7 @@
   }
 
   onMount(() => {
-    const params = $page.url.searchParams;
+    const params = page.url.searchParams;
     if (params.get('type')) {
       const rawType = params.get('type');
       const group = TYPE_FILTERS.find(f => f.types?.includes(rawType));
