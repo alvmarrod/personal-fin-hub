@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -95,7 +96,21 @@ async def lifespan(app: FastAPI):
     shutdown_scheduler()
 
 
-app = FastAPI(title="Personal Fin Hub API", lifespan=lifespan)
+def api_docs_enabled() -> bool:
+    return os.environ.get("ENABLE_API_DOCS", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+_docs_url = "/docs" if api_docs_enabled() else None
+_redoc_url = "/redoc" if api_docs_enabled() else None
+_openapi_url = "/openapi.json" if api_docs_enabled() else None
+
+app = FastAPI(
+    title="Personal Fin Hub API",
+    lifespan=lifespan,
+    docs_url=_docs_url,
+    redoc_url=_redoc_url,
+    openapi_url=_openapi_url,
+)
 app.add_middleware(RequestIdMiddleware)
 
 

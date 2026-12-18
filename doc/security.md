@@ -44,6 +44,7 @@ Dependency Review was removed from the blocking gate because the repository depe
 
 - API responses send `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. `/api/*` responses also send `Cache-Control: no-store`.
 - Frontend static responses send the same security headers and hide the nginx version token.
+- FastAPI interactive docs (`/docs`, `/redoc`, `/openapi.json`) are disabled by default and can be enabled with `ENABLE_API_DOCS=true`.
 
 ## Current crypto / PQC checklist
 
