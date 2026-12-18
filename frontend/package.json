@@ -1,6 +1,6 @@
 {
   "name": "personal-fin-hub-frontend",
-  "version": "0.52.1",
+  "version": "0.53.0",
   "devDependencies": {
     "@playwright/test": "^1.62.1",
     "@sveltejs/adapter-static": "^4.0.1",

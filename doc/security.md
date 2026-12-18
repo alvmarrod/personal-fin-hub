@@ -40,6 +40,11 @@ Dependency Review was removed from the blocking gate because the repository depe
 - **SBOM** (`sbom`): CycloneDX SBOM via Anchore Syft, uploaded as a workflow artifact.
 - **State-of-the-art warnings**: PBKDF2 → Argon2id recommendation, mutable base tags, PQC readiness (ML-KEM FIPS 203 / ML-DSA FIPS 204), external TLS terminator checks. These are advisory by design.
 
+## Runtime security defaults
+
+- API responses send `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. `/api/*` responses also send `Cache-Control: no-store`.
+- Frontend static responses send the same security headers and hide the nginx version token.
+
 ## Current crypto / PQC checklist
 
 - Passwords: PBKDF2-HMAC-SHA256 in `backend/services/profile_svc.py`. Acceptable with strong parameters; prefer Argon2id or scrypt for new password-hashing code. PQC does not replace password hashing.
