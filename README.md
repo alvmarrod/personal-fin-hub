@@ -119,6 +119,7 @@ docker compose build frontend
 - `BACKUP_CRON` — backup schedule as `HH:MM` (default `03:00`).
 - `BACKUP_TIMEZONE` — IANA timezone for the backup schedule. It falls back to `TZ`, then container local time.
 - `LOG_LEVEL` — backend log level (default `INFO`).
+- `ENABLE_API_DOCS` — set to `true`/`1` to expose `/docs`, `/redoc` and `/openapi.json` (disabled by default).
 
 ## Project Layout
 

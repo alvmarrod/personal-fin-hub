@@ -2,6 +2,13 @@
 
 All notable changes to the frontend service.
 
+## [0.53.0] — 2026-12-18
+
+### Changed
+
+- **Security headers**: nginx now sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` on static responses and hides the nginx version token.
+- **Toolchain pin**: pinned `svelte-check` 4.8.1 and TypeScript 6.0.3 as dev dependencies so CI does not auto-select TypeScript 7 and its content-mapper requirement.
+
 ## [0.52.1] — 2026-12-17
 
 ### Changed
