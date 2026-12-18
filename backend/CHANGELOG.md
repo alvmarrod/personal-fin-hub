@@ -2,6 +2,13 @@
 
 All notable changes to the backend service.
 
+## [0.44.0] — 2026-12-18
+
+### Added
+
+- **Security headers**: API responses now send `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; `/api/*` responses also send `Cache-Control: no-store`.
+- **API docs disabled**: `/docs`, `/redoc` and `/openapi.json` are disabled by default; set `ENABLE_API_DOCS=true` to enable them.
+
 ## [0.43.2] — 2026-12-17
 
 ### Changed
